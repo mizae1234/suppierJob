@@ -35,8 +35,23 @@ export interface AddSoldVehicleModalProps {
   onAddVehicle: (data: SoldVehicleInput) => void;
 }
 
-const COMMON_MODELS = ['AION Y Plus', 'AION ES', 'AION V', 'HYPTEC HT', 'HYPTEC SSR'];
-const COMMON_COLORS = ['ขาว', 'ดำ', 'เทา', 'เงิน', 'น้ำเงิน', 'ทอง'];
+const FALLBACK_MODELS = [
+  'AION Y Plus',
+  'AION UT',
+  'AION ES',
+  'AION V',
+  'HYPTEC HT',
+  'HYPTEC SSR',
+  'GAC M8 PHEV',
+];
+
+const IGNORED_MODEL_NAMES = new Set([
+  '',
+  '-',
+  'ไม่ระบุ',
+  'รถลูกค้า Service',
+  'รถใหม่ (ขายแล้ว)',
+]);
 
 function AddSoldVehicleModalBody({
   onClose,
@@ -56,6 +71,19 @@ function AddSoldVehicleModalBody({
   const [licensePlate, setLicensePlate] = useState('');
   const [showDetails, setShowDetails] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  // ดึงรายชื่อรุ่นรถจริงทั้งหมดที่มีในระบบแบบไม่ซ้ำ (หากยังไม่มีข้อมูลในสต็อกใช้รายการมาตรฐานแทน)
+  const availableModels = useMemo(() => {
+    const byKey = new Map<string, string>();
+    for (const v of vehicles) {
+      const clean = (v.model || '').trim();
+      if (!clean || IGNORED_MODEL_NAMES.has(clean)) continue;
+      const key = clean.toUpperCase();
+      if (!byKey.has(key)) byKey.set(key, clean);
+    }
+    const list = Array.from(byKey.values()).sort((a, b) => a.localeCompare(b));
+    return list.length > 0 ? list : FALLBACK_MODELS;
+  }, [vehicles]);
 
   // เทียบ VIN แบบเงียบๆ กับข้อมูลในระบบ เพื่อดึงรุ่น/สี/สาขาเจ้าของรถ (d365SiteId) อัตโนมัติหากมีประวัติเดิม
   const matchedVehicle = useMemo(() => {
@@ -222,15 +250,15 @@ function AddSoldVehicleModalBody({
           </div>
 
           {/* 3. Optional Vehicle Details (Collapsible) */}
-          <div className="border border-gray-200/90 rounded-2xl overflow-hidden bg-gray-50/50">
+          <div className="border border-gray-200/90 rounded-xl overflow-hidden bg-gray-50/50">
             <button
               type="button"
               onClick={() => setShowDetails((prev) => !prev)}
               className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-gray-600 hover:text-gray-900 hover:bg-gray-100/60 transition-colors cursor-pointer"
             >
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-2">
                 <Car className="w-3.5 h-3.5 text-gray-400" />
-                <span>ระบุข้อมูลรถเพิ่มเติม (รุ่น, สี, ทะเบียน - ไม่บังคับ)</span>
+                <span>ระบุข้อมูลเพิ่ม</span>
               </span>
               <ChevronDown
                 className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${
@@ -241,62 +269,49 @@ function AddSoldVehicleModalBody({
 
             {showDetails && (
               <div className="p-3.5 flex flex-col gap-3 border-t border-gray-100 bg-white">
-                {/* Model */}
+                {/* Model (เลือกจากรุ่นรถทั้งหมดในระบบ — ไม่มีช่องกรอก) */}
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
-                    รุ่นรถ
-                  </label>
-                  <div className="flex flex-wrap gap-1.5 mb-1.5">
-                    {COMMON_MODELS.map((m) => (
-                      <button
-                        type="button"
-                        key={m}
-                        onClick={() => setModel(m)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer ${
-                          model === m
-                            ? 'bg-[#0f5238] text-white shadow-2xs'
-                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                        }`}
-                      >
-                        {m}
-                      </button>
-                    ))}
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold text-gray-700">
+                      รุ่นรถ
+                    </label>
+                    {(model || matchedVehicle?.model) && (
+                      <span className="text-[10px] font-semibold text-emerald-700 truncate max-w-[200px]">
+                        {model || matchedVehicle?.model}
+                      </span>
+                    )}
                   </div>
-                  <input
-                    type="text"
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    placeholder={matchedVehicle?.model || 'พิมพ์ชื่อรุ่นรถ เช่น AION Y Plus'}
-                    className="w-full h-9 px-3 rounded-xl border border-gray-200 text-xs text-gray-900 focus:outline-none focus:border-[#0f5238] bg-white"
-                  />
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-0.5">
+                    {availableModels.map((m) => {
+                      const isSelected = (model || matchedVehicle?.model || '') === m;
+                      return (
+                        <button
+                          type="button"
+                          key={m}
+                          onClick={() => setModel((prev) => (prev === m ? '' : m))}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer text-left ${
+                            isSelected
+                              ? 'bg-[#0f5238] text-white shadow-2xs'
+                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                {/* Color */}
+                {/* Color (ช่องกรอกอย่างเดียว) */}
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">
                     สีรถ
                   </label>
-                  <div className="flex flex-wrap gap-1.5 mb-1.5">
-                    {COMMON_COLORS.map((c) => (
-                      <button
-                        type="button"
-                        key={c}
-                        onClick={() => setColor(c)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer ${
-                          color === c
-                            ? 'bg-gray-900 text-white shadow-2xs'
-                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                        }`}
-                      >
-                        {c}
-                      </button>
-                    ))}
-                  </div>
                   <input
                     type="text"
                     value={color}
                     onChange={(e) => setColor(e.target.value)}
-                    placeholder={matchedVehicle?.color || 'พิมพ์สีตัวถัง...'}
+                    placeholder={matchedVehicle?.color || 'เช่น ขาว, ดำ, Vitality Green, Rococo White'}
                     className="w-full h-9 px-3 rounded-xl border border-gray-200 text-xs text-gray-900 focus:outline-none focus:border-[#0f5238] bg-white"
                   />
                 </div>
