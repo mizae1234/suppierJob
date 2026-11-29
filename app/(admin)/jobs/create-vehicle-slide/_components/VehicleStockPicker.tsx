@@ -4,6 +4,7 @@ import React from 'react';
 import {
   Truck,
   Building2,
+  FileText,
   Loader2,
   Check,
   Minus,
@@ -14,7 +15,7 @@ import {
 import TagSearch from '@/components/ui/TagSearch';
 import { CustomDropdown, DropdownOption } from '@/components/ui/CustomDropdown';
 import type { Branch, UserRole, Vehicle } from '@/types';
-import { getBranchShortLabel } from '../_utils';
+import { getBranchShortLabel, type SoldSlideVehicleItem } from '../_utils';
 
 interface VehicleStockPickerProps {
   isLockedBySupplier: boolean;
@@ -32,12 +33,15 @@ interface VehicleStockPickerProps {
     selectedVins: string[];
     selectedVinSet: Set<string>;
     selectedVehicles: Vehicle[];
+    soldVehicleMap: Record<string, SoldSlideVehicleItem>;
     filteredVehicles: Vehicle[];
     selectableVehiclesCount: number;
     isAllFilteredSelected: boolean;
     someFilteredSelected: boolean;
     onToggleSelectAll: () => void;
     onToggleVehicle: (vin: string) => void;
+    onRemoveSelectedVin: (vin: string) => void;
+    onOpenAddSoldModal: (initialTerm: string) => void;
   };
   cancelBusyJob: {
     vehicleToCancel: Vehicle | null;
@@ -67,12 +71,15 @@ export default function VehicleStockPicker({
     selectedVins,
     selectedVinSet,
     selectedVehicles,
+    soldVehicleMap,
     filteredVehicles,
     selectableVehiclesCount,
     isAllFilteredSelected,
     someFilteredSelected,
     onToggleSelectAll,
     onToggleVehicle,
+    onRemoveSelectedVin,
+    onOpenAddSoldModal,
   } = selection;
 
   const { vehicleToCancel, isCancellingBusyJob, onOpenCancelModal } = cancelBusyJob;
@@ -128,6 +135,22 @@ export default function VehicleStockPicker({
           accentColor="#0f5238"
         />
 
+        {/* Quick Action: Add Sold (OUT_OF_STOCK) Vehicle with SI */}
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50/90 border border-slate-200/70 text-[11px]">
+          <span className="text-slate-600 font-medium truncate">
+            รถที่ตัดขายออกสต็อกแล้ว?
+          </span>
+          <button
+            type="button"
+            onClick={() => onOpenAddSoldModal(searchTags[searchTags.length - 1] || '')}
+            className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100/80 border border-indigo-200/70 shrink-0 cursor-pointer flex items-center gap-1 transition-all"
+            title="สำหรับรถที่ออกใบขาย (SI) ออกจากสต็อก D365 แล้ว แต่ยังต้องสไลด์ส่งลูกค้า"
+          >
+            <FileText className="w-3 h-3" />
+            <span>เพิ่มรถที่ขายแล้ว (เลข SI)</span>
+          </button>
+        </div>
+
         {/* Select All Bar */}
         {filteredVehicles.length > 0 && (
           <div className="flex items-center justify-between px-1 py-1 text-xs border-b border-gray-100">
@@ -165,10 +188,20 @@ export default function VehicleStockPicker({
 
         <div className="flex flex-col gap-2 max-h-80 overflow-y-auto pr-1">
           {filteredVehicles.length === 0 ? (
-            <div className="p-6 text-center text-xs text-gray-400">
-              {selectedBranchFilter === 'ALL'
-                ? 'ไม่มีรถสถานะพร้อมย้ายในสต็อก หรือไม่ตรงกับการค้นหา'
-                : 'ไม่มีรถสถานะพร้อมย้ายในสาขานี้ หรือไม่ตรงกับการค้นหา'}
+            <div className="p-6 text-center text-xs text-gray-500 flex flex-col items-center gap-2.5 bg-gray-50/70 rounded-xl border border-dashed border-gray-200">
+              <p>
+                {selectedBranchFilter === 'ALL'
+                  ? 'ไม่มีรถสถานะพร้อมย้ายในสต็อก หรือไม่ตรงกับการค้นหา'
+                  : 'ไม่มีรถสถานะพร้อมย้ายในสาขานี้ หรือไม่ตรงกับการค้นหา'}
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenAddSoldModal(searchTags[searchTags.length - 1] || '')}
+                className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>เพิ่มรถที่ขายแล้ว (อ้างอิงเลข SI)</span>
+              </button>
             </div>
           ) : (
             filteredVehicles.map((v) => {
@@ -368,9 +401,28 @@ export default function VehicleStockPicker({
           </div>
           {selectedVehicles.length === 1 ? (
             <>
-              <div>
-                <h3 className="text-lg font-bold">{selectedVehicles[0].model}</h3>
-                <p className="font-mono text-xs text-emerald-200 mt-0.5">{selectedVehicles[0].vin}</p>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-lg font-bold truncate">{selectedVehicles[0].model}</h3>
+                  <p className="font-mono text-xs text-emerald-200 mt-0.5 truncate">
+                    {selectedVehicles[0].vin}
+                  </p>
+                  {soldVehicleMap[selectedVehicles[0].vin] && (
+                    <span className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-100 border border-amber-300/40 font-mono text-[11px] font-bold">
+                      <FileText className="w-3 h-3" />
+                      SI: {soldVehicleMap[selectedVehicles[0].vin].siNumber}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRemoveSelectedVin(selectedVehicles[0].vin)}
+                  className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  title="นำรถคันนี้ออก"
+                  aria-label="นำรถคันนี้ออก"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
               <div className="grid grid-cols-2 gap-2 pt-3 border-t border-white/10 text-xs">
                 <div>
@@ -385,24 +437,45 @@ export default function VehicleStockPicker({
             </>
           ) : (
             <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-1">
-              {selectedVehicles.map((sv, idx) => (
-                <div
-                  key={sv.vin}
-                  className="flex items-center justify-between text-xs py-1 border-b border-white/10 last:border-none"
-                >
-                  <div className="min-w-0 pr-2">
-                    <p className="font-mono font-bold truncate">
-                      {idx + 1}. {sv.vin}
-                    </p>
-                    <p className="text-[11px] text-emerald-200 truncate">
-                      {sv.model} • {sv.color}
-                    </p>
+              {selectedVehicles.map((sv, idx) => {
+                const soldInfo = soldVehicleMap[sv.vin];
+                return (
+                  <div
+                    key={sv.vin}
+                    className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-white/10 last:border-none"
+                  >
+                    <div className="min-w-0 pr-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="font-mono font-bold truncate">
+                          {idx + 1}. {sv.vin}
+                        </p>
+                        {soldInfo && (
+                          <span className="px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-100 border border-amber-300/40 font-mono text-[10px] font-bold shrink-0">
+                            SI: {soldInfo.siNumber}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-emerald-200 truncate">
+                        {sv.model} • {sv.color}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-medium">
+                        {sv.licensePlate || 'ป้ายแดง'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveSelectedVin(sv.vin)}
+                        className="w-5 h-5 rounded bg-white/10 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer transition-colors"
+                        title="นำรถคันนี้ออก"
+                        aria-label="นำรถคันนี้ออก"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
                   </div>
-                  <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] shrink-0 font-medium">
-                    {sv.licensePlate || 'ป้ายแดง'}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

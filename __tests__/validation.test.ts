@@ -5,6 +5,12 @@ import {
   SLIDE_FAILED_ATTEMPT_FEE,
 } from '@/lib/slide-failed-attempt';
 import {
+  appendSiToText,
+  extractSiNumber,
+  formatSiTag,
+  normalizeSiNumber,
+} from '@/lib/sales-invoice-ref';
+import {
   parseBody,
   createJobSchema,
   updateJobStatusSchema,
@@ -307,6 +313,70 @@ describe('validation: users, branches, suppliers, invoices schemas', () => {
         companyId: 'comp-1',
         jobIds: ['job-1'],
         dueDate: 'not-a-date',
+      }).success
+    ).toBe(false);
+  });
+
+  it('sales-invoice-ref helpers & createJobSchema SI support', () => {
+    expect(normalizeSiNumber('  SI-2611-00123  ')).toBe('SI-2611-00123');
+    expect(normalizeSiNumber('   ')).toBe('');
+    expect(formatSiTag('SI-2611-00123')).toBe('SI: SI-2611-00123');
+    expect(extractSiNumber('ก่อนส่งมอบให้ลูกค้า • SI: SI-2611-00123')).toBe('SI-2611-00123');
+    expect(extractSiNumber('SI:INV-9988 • หมายเหตุ')).toBe('INV-9988');
+    expect(extractSiNumber('ล้างปกติ ไม่มีเลขใบขาย')).toBeNull();
+    expect(appendSiToText('ก่อนส่งมอบ', 'SI-001')).toBe('SI: SI-001 • ก่อนส่งมอบ');
+    expect(appendSiToText('SI: SI-001 • ก่อนส่งมอบ', 'SI-001')).toBe('SI: SI-001 • ก่อนส่งมอบ');
+    expect(appendSiToText(null, 'SI-001')).toBe('SI: SI-001');
+
+    expect(
+      createJobSchema.safeParse({
+        jobType: 'CAR_WASH',
+        companyId: 'comp-1',
+        branchId: 'br-1',
+        supplierId: 'sup-1',
+        carCategory: 'NEW_CAR',
+        items: [
+          {
+            vin: 'VIN-SOLD-01',
+            actualWashDate: '2026-11-27',
+            washType: 'WASH_NORMAL',
+            unitPrice: 300,
+            siNumber: 'SI-2611-00123',
+          },
+        ],
+      }).success
+    ).toBe(true);
+
+    expect(
+      createJobSchema.safeParse({
+        jobType: 'VEHICLE_SLIDE',
+        companyId: 'comp-1',
+        branchId: 'br-1',
+        pickupBranchId: 'br-1',
+        supplierId: 'sup-slide',
+        vins: ['VIN-SOLD-01'],
+        customDestAddress: 'บ้านลูกค้า รามคำแหง',
+        soldVehicleItems: [
+          {
+            vin: 'VIN-SOLD-01',
+            siNumber: 'SI-2611-00123',
+            model: 'AION Y Plus',
+            color: 'ขาว',
+          },
+        ],
+      }).success
+    ).toBe(true);
+
+    expect(
+      createJobSchema.safeParse({
+        jobType: 'VEHICLE_SLIDE',
+        companyId: 'comp-1',
+        branchId: 'br-1',
+        pickupBranchId: 'br-1',
+        supplierId: 'sup-slide',
+        vins: ['VIN-SOLD-01'],
+        customDestAddress: 'บ้านลูกค้า',
+        soldVehicleItems: [{ vin: 'VIN-SOLD-01', siNumber: '' }],
       }).success
     ).toBe(false);
   });

@@ -4,6 +4,7 @@ import React from 'react';
 import { Car, CheckCheck, Copy, Loader2, Lock, Plus, Sparkles, X } from 'lucide-react';
 import { CarWashItem, Job, UserRole } from '@/types';
 import { ThemeColors } from '@/hooks/useTheme';
+import { extractSiNumber } from '@/lib/sales-invoice-ref';
 import { AddVehiclesPanel } from './AddVehiclesPanel';
 import { UseAddVehiclesReturn } from './useAddVehicles';
 
@@ -156,6 +157,7 @@ export function ItemsList({
           const s = ITEM_STATUS_CONFIG[item.status] || ITEM_STATUS_CONFIG.PENDING;
           const isCancelled = item.status === 'CANCELLED';
           const isVerified = Boolean(item.verifiedAt || job.verifiedAt);
+          const siNumber = extractSiNumber(item.remarks);
           const canCancelItem =
             canUserCancelOrModifyJob &&
             job.status !== 'CANCELLED' &&
@@ -196,6 +198,14 @@ export function ItemsList({
                       }`}
                     >
                       {item.licensePlate}
+                    </span>
+                  )}
+                  {siNumber && (
+                    <span
+                      className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200/70 font-mono text-[10px] font-bold"
+                      title="เลขที่ใบขายอ้างอิง (Sales Invoice)"
+                    >
+                      SI: {siNumber}
                     </span>
                   )}
                 </div>

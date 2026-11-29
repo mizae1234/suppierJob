@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/Toast';
 import { CompanyCode, Job } from '@/types';
 import { getSupplierVendorCode } from '@/lib/job-utils';
 import {
+  AddSoldVehicleModal,
   SlideConfirmModal,
   SlideSuccessModal,
   CancelJobConfirmModal,
@@ -125,6 +126,13 @@ export default function CreateVehicleSlidePage() {
   const [createdJob, setCreatedJob] = useState<Job | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showAddSoldModal, setShowAddSoldModal] = useState(false);
+  const [addSoldInitialTerm, setAddSoldInitialTerm] = useState('');
+
+  const handleOpenAddSoldModal = useCallback((initialTerm: string) => {
+    setAddSoldInitialTerm(initialTerm);
+    setShowAddSoldModal(true);
+  }, []);
 
   // Route, custom pins & real road distance
   const route = useSlideRoute({
@@ -232,6 +240,10 @@ export default function CreateVehicleSlidePage() {
       const matchedCompany = companies.find((c) => c.id === orderingBranchObj?.companyId);
       const companyCode: CompanyCode = (matchedCompany?.code as CompanyCode) || 'EV7';
 
+      const soldVehicleItems = vehicleSelection.selectedVins
+        .map((v) => vehicleSelection.soldVehicleMap[v])
+        .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
       const payload = buildSlideJobPayload({
         companyCode,
         branchId: orderingBranchObj?.id || selectedOriginBranchId,
@@ -244,6 +256,7 @@ export default function CreateVehicleSlidePage() {
         customDest: route.customDest,
         supplierId: selectedSupplierId,
         selectedVins: vehicleSelection.selectedVins,
+        soldVehicleItems,
         scheduleContact,
         requestedBy,
         requesterPosition,
@@ -337,12 +350,15 @@ export default function CreateVehicleSlidePage() {
               selectedVins: vehicleSelection.selectedVins,
               selectedVinSet: vehicleSelection.selectedVinSet,
               selectedVehicles: vehicleSelection.selectedVehicles,
+              soldVehicleMap: vehicleSelection.soldVehicleMap,
               filteredVehicles: vehicleSelection.filteredVehicles,
               selectableVehiclesCount: vehicleSelection.selectableVehicles.length,
               isAllFilteredSelected: vehicleSelection.isAllFilteredSelected,
               someFilteredSelected: vehicleSelection.someFilteredSelected,
               onToggleSelectAll: vehicleSelection.handleToggleSelectAllFiltered,
               onToggleVehicle: vehicleSelection.handleToggleVehicle,
+              onRemoveSelectedVin: vehicleSelection.handleRemoveSelectedVin,
+              onOpenAddSoldModal: handleOpenAddSoldModal,
             }}
             cancelBusyJob={{
               vehicleToCancel: vehicleSelection.vehicleToCancel,
@@ -383,7 +399,7 @@ export default function CreateVehicleSlidePage() {
                   originWarehouseGroups: warehouses.originWarehouseGroups,
                   onOriginBranchChange: (id) => {
                     setSelectedOriginBranchId(id);
-                    vehicleSelection.setSelectedVins([]);
+                    vehicleSelection.clearSelectedVehicles();
                   },
                   onOriginModeChange: route.setOriginMode,
                 }}
@@ -505,6 +521,17 @@ export default function CreateVehicleSlidePage() {
         vehicleColor={vehicleSelection.vehicleToCancel?.color}
         licensePlate={vehicleSelection.vehicleToCancel?.licensePlate}
         warningMessage="เมื่อยกเลิกแล้ว รถจะถูกปลดล็อคให้สั่งงานใหม่ได้ทันที"
+      />
+
+      {/* Add Sold (OUT_OF_STOCK) Vehicle with SI Modal */}
+      <AddSoldVehicleModal
+        isOpen={showAddSoldModal}
+        onClose={() => setShowAddSoldModal(false)}
+        mode="VEHICLE_SLIDE"
+        vehicles={vehicles}
+        selectedBranchId={selectedOriginBranchId}
+        initialSearchTerm={addSoldInitialTerm}
+        onAddVehicle={vehicleSelection.handleAddSoldVehicle}
       />
     </div>
   );

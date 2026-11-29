@@ -18,6 +18,7 @@ export interface VehicleRecord {
   supplierName: string;
   d365PoNumber?: string | null;
   invoiceNumber: string | null;
+  siNumber?: string | null;
   remarks: string | null;
   // วิธีคิดค่าบริการรถสไลด์ (AUTO = ตามสัญญา / MANUAL = กรอกเอง)
   pricingMode?: 'AUTO' | 'MANUAL' | null;

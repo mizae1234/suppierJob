@@ -182,6 +182,7 @@ export async function sendJobToD365TransferJournal(
       d365SiteId: true,
       d365WarehouseId: true,
       currentBranchId: true,
+      outOfStockAt: true,
     },
   });
 
@@ -207,6 +208,10 @@ export async function sendJobToD365TransferJournal(
   const skippedVins: string[] = [];
 
   for (const v of vehicles) {
+    if (v.outOfStockAt) {
+      skippedVins.push(`${v.vin} (รถถูกตัดสต็อก/ขายออกไปแล้ว — ไม่ต้องโอนคลัง D365)`);
+      continue;
+    }
     const itemNo = (v.d365ItemId || '').trim();
     if (!itemNo) {
       skippedVins.push(`${v.vin} (ไม่มีรหัสสินค้า d365ItemId)`);
@@ -259,9 +264,9 @@ export async function sendJobToD365TransferJournal(
   }
 
   if (groups.size === 0) {
-    // อัปเดต d365WarehouseId ให้ตรงกับสาขาปลายทางใน DB ของเราด้วย
+    // อัปเดต d365WarehouseId เฉพาะรถที่ยังอยู่ในสต็อก (ไม่แตะรถที่ถูกตัดสต็อก/ขายออกไปแล้ว)
     await prisma.vehicle.updateMany({
-      where: { vin: { in: activeVins } },
+      where: { vin: { in: activeVins }, outOfStockAt: null },
       data: {
         currentBranchId: job.destBranchId,
         d365WarehouseId: toWarehouse,

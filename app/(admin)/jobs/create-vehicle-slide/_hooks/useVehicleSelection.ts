@@ -3,8 +3,9 @@
 import { useState, useMemo, useCallback } from 'react';
 import { Building2 } from 'lucide-react';
 import type { DropdownOption } from '@/components/ui/CustomDropdown';
+import type { SoldVehicleInput } from '@/components/jobs';
 import type { Branch, UserRole, Vehicle } from '@/types';
-import { getBranchShortLabel } from '../_utils';
+import { getBranchShortLabel, type SoldSlideVehicleItem } from '../_utils';
 
 interface UseVehicleSelectionParams {
   vehicles: Vehicle[];
@@ -46,6 +47,7 @@ export function useVehicleSelection({
   const [selectedBranchFilter, setSelectedBranchFilter] = useState<string>('ALL');
   const [searchTags, setSearchTags] = useState<string[]>([]);
   const [selectedVins, setSelectedVins] = useState<string[]>([]);
+  const [soldVehicleMap, setSoldVehicleMap] = useState<Record<string, SoldSlideVehicleItem>>({});
 
   // State for cancelling busy vehicle order (if not verified by supplier yet)
   const [vehicleToCancel, setVehicleToCancel] = useState<Vehicle | null>(null);
@@ -85,8 +87,35 @@ export function useVehicleSelection({
   const selectedVinSet = useMemo(() => new Set(selectedVins), [selectedVins]);
 
   const selectedVehicles = useMemo(() => {
-    return vehicles.filter((v) => selectedVinSet.has(v.vin));
-  }, [vehicles, selectedVinSet]);
+    const vehicleByVin = new Map(vehicles.map((v) => [v.vin, v]));
+    const result: Vehicle[] = [];
+    for (const vin of selectedVins) {
+      const existing = vehicleByVin.get(vin);
+      if (existing) {
+        result.push(existing);
+      } else {
+        const sold = soldVehicleMap[vin];
+        if (sold) {
+          const fallbackBranchId = activeBranchId || currentBranchId || authUserBranchId || '';
+          const fallbackBranch = branches.find((b) => b.id === fallbackBranchId);
+          result.push({
+            vin: sold.vin,
+            model: sold.model || 'รถใหม่ (ขายแล้ว)',
+            color: sold.color || 'ไม่ระบุสี',
+            licensePlate: sold.licensePlate,
+            vehicleType: 'SOLD_NEW_CAR',
+            companyId: fallbackBranch?.companyId || '',
+            companyCode: 'EV7',
+            currentBranchId: fallbackBranchId,
+            currentBranchCode: fallbackBranch?.code || '',
+            currentBranchName: fallbackBranch?.name || '',
+            status: 'OUT_OF_STOCK',
+          });
+        }
+      }
+    }
+    return result;
+  }, [vehicles, selectedVins, soldVehicleMap, branches, activeBranchId, currentBranchId, authUserBranchId]);
 
   // ค้นหาสาขาที่เป็นเจ้าของรถต้นสังกัด (Original Vehicle Owner Branch ตาม d365SiteId)
   const getVehicleOwnerBranch = useCallback(
@@ -287,6 +316,85 @@ export function useVehicleSelection({
     ]
   );
 
+  const handleRemoveSelectedVin = useCallback(
+    (vin: string) => {
+      setSelectedVins((prev) => {
+        const next = prev.filter((item) => item !== vin);
+        if (next.length === 0 && currentRole === 'BRANCH') {
+          const myBranchId = activeBranchId || currentBranchId || authUserBranchId;
+          if (myBranchId) setSelectedOriginBranchId(myBranchId);
+        }
+        return next;
+      });
+      setSoldVehicleMap((prev) => {
+        if (!prev[vin]) return prev;
+        const next = { ...prev };
+        delete next[vin];
+        return next;
+      });
+    },
+    [currentRole, activeBranchId, currentBranchId, authUserBranchId, setSelectedOriginBranchId]
+  );
+
+  const clearSelectedVehicles = useCallback(() => {
+    setSelectedVins([]);
+    setSoldVehicleMap({});
+  }, []);
+
+  const handleAddSoldVehicle = useCallback(
+    (data: SoldVehicleInput) => {
+      const cleanVin = data.vin.trim().toUpperCase();
+      const cleanSi = data.siNumber.trim();
+
+      if (selectedVinSet.has(cleanVin)) {
+        showToast(`รถเลขตัวถัง "${cleanVin}" อยู่ในรายการขอรถสไลด์แล้ว`, 'warning');
+        return;
+      }
+
+      const existing = data.existingVehicle || vehicles.find((v) => v.vin === cleanVin);
+      if (existing?.activeJob) {
+        showToast(
+          `รถคันนี้มีงานค้างอยู่ (ใบงาน ${existing.activeJob.jobNumber}) — สั่งงานซ้ำได้เมื่องานเดิมเสร็จสิ้น`,
+          'warning'
+        );
+        return;
+      }
+
+      if (selectedVins.length > 0 && existing) {
+        const firstSelected = vehicles.find((v) => v.vin === selectedVins[0]);
+        if (firstSelected) {
+          const firstOwnerBranch = getVehicleOwnerBranch(firstSelected);
+          const clickedOwnerBranch = getVehicleOwnerBranch(existing);
+          if (firstOwnerBranch && clickedOwnerBranch && firstOwnerBranch.id !== clickedOwnerBranch.id) {
+            const firstOwnerLabel = getBranchShortLabel(firstOwnerBranch.code, firstOwnerBranch.name);
+            const clickedOwnerLabel = getBranchShortLabel(clickedOwnerBranch.code, clickedOwnerBranch.name);
+            showToast(
+              `เลือกได้เฉพาะรถที่มีสาขาเจ้าของรถเดียวกัน (${firstOwnerLabel}) เพื่อเปิด PO ใน D365 (คันนี้เป็นรถของ ${clickedOwnerLabel})`,
+              'warning'
+            );
+            return;
+          }
+        }
+      } else if (selectedVins.length === 0 && existing?.currentBranchId) {
+        setSelectedOriginBranchId(existing.currentBranchId);
+      }
+
+      setSoldVehicleMap((prev) => ({
+        ...prev,
+        [cleanVin]: {
+          vin: cleanVin,
+          siNumber: cleanSi,
+          model: data.model?.trim() || existing?.model || 'รถใหม่ (ขายแล้ว)',
+          color: data.color?.trim() || existing?.color || 'ไม่ระบุสี',
+          licensePlate: data.licensePlate?.trim() || existing?.licensePlate || undefined,
+        },
+      }));
+      setSelectedVins((prev) => [...prev, cleanVin]);
+      showToast(`เพิ่มรถที่ขายแล้ว (${cleanVin} • SI: ${cleanSi}) ลงในรายการเรียบร้อยแล้ว`, 'success');
+    },
+    [selectedVinSet, vehicles, selectedVins, getVehicleOwnerBranch, setSelectedOriginBranchId, showToast]
+  );
+
   const handleOpenCancelModal = useCallback(
     (e: React.MouseEvent, vehicle: Vehicle) => {
       e.stopPropagation();
@@ -356,6 +464,10 @@ export function useVehicleSelection({
     setSearchTags,
     selectedVins,
     setSelectedVins,
+    soldVehicleMap,
+    clearSelectedVehicles,
+    handleAddSoldVehicle,
+    handleRemoveSelectedVin,
     selectedVinSet,
     selectedVehicles,
     getVehicleOwnerBranch,

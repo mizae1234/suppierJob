@@ -20,6 +20,7 @@ import { ThemeColors } from '@/hooks/useTheme';
 import { formatThaiDateTime } from '@/lib/date-utils';
 import { getFailedAttemptFee, isFailedAttemptJob } from '@/lib/slide-failed-attempt';
 import { getD365WarehouseForBranch, getD365WarehouseName } from '@/lib/d365/warehouses';
+import { extractSiNumber } from '@/lib/sales-invoice-ref';
 import { ManualPricingNotice } from '../ManualPricingNotice';
 
 interface SlideRouteCardProps {
@@ -563,7 +564,14 @@ export function SlideRouteCard({
 
         {job.transferReason && (
           <div className="p-3 rounded-xl bg-gray-50 border border-gray-100">
-            <span className="text-gray-500">เหตุผลในการขนย้าย / หมายเหตุ:</span>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-gray-500">เหตุผลในการขนย้าย / หมายเหตุ:</span>
+              {extractSiNumber(job.transferReason) && (
+                <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200/70 font-mono text-[10px] font-bold">
+                  เลขที่ใบขาย SI: {extractSiNumber(job.transferReason)}
+                </span>
+              )}
+            </div>
             <p className="font-medium text-gray-800 mt-0.5">{job.transferReason}</p>
           </div>
         )}

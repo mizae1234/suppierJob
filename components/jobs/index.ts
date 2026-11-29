@@ -13,6 +13,8 @@ export { WorkOrderPrintDocument } from './WorkOrderPrintDocument';
 export { CancelJobConfirmModal } from './CancelJobConfirmModal';
 export { SupplierSelector } from './SupplierSelector';
 export { AddServiceVehicleModal } from './AddServiceVehicleModal';
+export { AddSoldVehicleModal } from './AddSoldVehicleModal';
+export type { SoldVehicleInput } from './AddSoldVehicleModal';
 export { D365VendorWarning } from './D365VendorWarning';
 export { ManualPricingBadge, ManualPricingNotice } from './ManualPricingNotice';
 export { STATUS_MAP, KANBAN_COLUMNS, SAMPLE_PHOTOS } from './constants';

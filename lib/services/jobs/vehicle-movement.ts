@@ -90,25 +90,35 @@ export async function moveVehiclesOnApprovalInTx(
 
   if (job.jobType === 'VEHICLE_SLIDE' && !isFailedAttempt) {
     const destWarehouse = resolveJobDestWarehouse(job);
+    // รถสต็อกปกติ (outOfStockAt == null) → ปลดล็อกเป็น AVAILABLE พร้อมย้ายสาขา/คลัง
     await tx.vehicle.updateMany({
-      where: { vin: { in: uniqueVins } },
+      where: { vin: { in: uniqueVins }, outOfStockAt: null },
       data: {
         status: 'AVAILABLE',
         ...(job.destBranchId ? { currentBranchId: job.destBranchId } : {}),
         ...(destWarehouse ? { d365WarehouseId: destWarehouse } : {}),
       },
     });
+    // รถที่ถูกตัดสต็อก/ขายออกไปแล้ว (outOfStockAt != null) → คงสถานะ OUT_OF_STOCK ไม่ให้กลับเข้าสต็อกขาย
+    await tx.vehicle.updateMany({
+      where: { vin: { in: uniqueVins }, outOfStockAt: { not: null } },
+      data: { status: 'OUT_OF_STOCK' },
+    });
     return;
   }
 
   await tx.vehicle.updateMany({
-    where: { vin: { in: uniqueVins } },
+    where: { vin: { in: uniqueVins }, outOfStockAt: null },
     data: { status: 'AVAILABLE' },
+  });
+  await tx.vehicle.updateMany({
+    where: { vin: { in: uniqueVins }, outOfStockAt: { not: null } },
+    data: { status: 'OUT_OF_STOCK' },
   });
 }
 
 /**
- * ปลดล็อกรถกลับเป็น AVAILABLE เมื่อยกเลิกงาน/รายการรถ
+ * ปลดล็อกรถกลับเป็น AVAILABLE (หรือ OUT_OF_STOCK หากเป็นรถที่ตัดสต็อกขายไปแล้ว) เมื่อยกเลิกงาน/รายการรถ
  */
 export async function releaseVehiclesInTx(
   tx: Prisma.TransactionClient,
@@ -118,8 +128,12 @@ export async function releaseVehiclesInTx(
   if (uniqueVins.length === 0) return;
 
   await tx.vehicle.updateMany({
-    where: { vin: { in: uniqueVins } },
+    where: { vin: { in: uniqueVins }, outOfStockAt: null },
     data: { status: 'AVAILABLE' },
+  });
+  await tx.vehicle.updateMany({
+    where: { vin: { in: uniqueVins }, outOfStockAt: { not: null } },
+    data: { status: 'OUT_OF_STOCK' },
   });
 }
 

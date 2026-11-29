@@ -22,6 +22,7 @@ import {
   MANUAL_PRICE_NOTE_MAX_LENGTH,
 } from '@/lib/slide-pricing';
 import { createJobSchema, parseBody } from '@/lib/validation';
+import { appendSiToText, formatSiTag, normalizeSiNumber } from '@/lib/sales-invoice-ref';
 
 /** เพดานจำนวนงานเมื่อไม่ส่ง page (กันหน่วยความจำ/response ใหญ่เกิน) */
 const MAX_UNPAGED_JOBS = 5000;
@@ -372,15 +373,41 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(await buildBusyConflictBody(busy, prisma), { status: 409 });
     }
 
-    // ─── Guard: รถที่ไม่อยู่ในสต็อก D365 แล้ว สั่งสไลด์ / ล้างรถใหม่ไม่ได้ (ล้างรถ Service ยังได้) ───
-    const allowsOutOfStock = body.jobType === 'CAR_WASH' && body.carCategory === 'SERVICE';
-    if (!allowsOutOfStock && requestedVins.length > 0) {
+    // ─── รวบรวมเลขที่ใบขาย (SI) ที่แนบมากับแต่ละ VIN (ใช้ยืนยันกรณีรถถูกตัดสต็อก/ขายออกใน D365 แล้ว) ───
+    const siByVin = new Map<string, string>();
+    if (body.jobType === 'CAR_WASH') {
+      for (const it of body.items) {
+        const si = normalizeSiNumber(it.siNumber);
+        if (si) siByVin.set(it.vin.trim().toUpperCase(), si);
+      }
+    } else if (body.jobType === 'VEHICLE_SLIDE') {
+      const jobLevelSi = normalizeSiNumber(body.siNumber);
+      if (jobLevelSi) {
+        for (const v of requestedVins) {
+          siByVin.set(v.trim().toUpperCase(), jobLevelSi);
+        }
+      }
+      for (const sold of body.soldVehicleItems || []) {
+        const si = normalizeSiNumber(sold.siNumber);
+        if (si) siByVin.set(sold.vin.trim().toUpperCase(), si);
+      }
+    }
+
+    // ─── Guard: รถที่ไม่อยู่ในสต็อก D365 แล้ว สั่งสไลด์ / ล้างรถใหม่ได้เฉพาะเมื่อระบุเลขที่ใบขาย (SI) (ล้างรถ Service ยังได้ปกติ) ───
+    const isServiceWash = body.jobType === 'CAR_WASH' && body.carCategory === 'SERVICE';
+    const allowsOutOfStock: boolean | Set<string> = isServiceWash
+      ? true
+      : new Set(siByVin.keys());
+    if (!isServiceWash && requestedVins.length > 0) {
       const outOfStock = await prisma.vehicle.findMany({
         where: { vin: { in: requestedVins }, status: 'OUT_OF_STOCK' },
         select: { vin: true, licensePlate: true },
       });
-      if (outOfStock.length > 0) {
-        return NextResponse.json(buildOutOfStockBody(outOfStock), { status: 409 });
+      const unjustifiedOutOfStock = outOfStock.filter(
+        (v) => !siByVin.has(v.vin.trim().toUpperCase())
+      );
+      if (unjustifiedOutOfStock.length > 0) {
+        return NextResponse.json(buildOutOfStockBody(unjustifiedOutOfStock), { status: 409 });
       }
     }
 
@@ -420,7 +447,13 @@ export async function POST(request: NextRequest) {
           });
           // SQL Server เทียบ VIN แบบไม่สนตัวพิมพ์ → เทียบแบบ upper-case ให้ตรงกับ DB
           const known = new Set(existingRows.map(r => r.vin.toUpperCase()));
-          const toCreate: Array<{ vin: string; model?: string | null; color?: string | null; licensePlate?: string | null }> = [];
+          const toCreate: Array<{
+            vin: string;
+            model?: string | null;
+            color?: string | null;
+            licensePlate?: string | null;
+            siNumber?: string | null;
+          }> = [];
           for (const it of itemsWithVin) {
             const key = String(it.vin).toUpperCase();
             if (known.has(key)) continue;
@@ -428,17 +461,22 @@ export async function POST(request: NextRequest) {
             toCreate.push(it);
           }
           if (toCreate.length > 0) {
+            const now = new Date();
             await tx.vehicle.createMany({
-              data: toCreate.map(it => ({
-                vin: it.vin,
-                model: it.model || 'รถลูกค้า Service',
-                color: it.color || '-',
-                licensePlate: it.licensePlate || null,
-                companyId,
-                currentBranchId: branchId,
-                vehicleType: 'CUSTOMER_SERVICE',
-                status: 'IN_WASH',
-              })),
+              data: toCreate.map(it => {
+                const isSoldNewCar = carCategory !== 'SERVICE' && Boolean(normalizeSiNumber(it.siNumber));
+                return {
+                  vin: it.vin,
+                  model: it.model || (isSoldNewCar ? 'รถขายแล้ว (ระบุเลข SI)' : 'รถลูกค้า Service'),
+                  color: it.color || '-',
+                  licensePlate: it.licensePlate || null,
+                  companyId,
+                  currentBranchId: branchId,
+                  vehicleType: isSoldNewCar ? 'SOLD_NEW_CAR' : 'CUSTOMER_SERVICE',
+                  status: 'IN_WASH',
+                  ...(isSoldNewCar ? { outOfStockAt: now } : {}),
+                };
+              }),
             });
           }
         }
@@ -461,13 +499,17 @@ export async function POST(request: NextRequest) {
             requesterPhone: snapshotPhone,
             estimatedCost: totalCost,
             carWashItems: {
-              create: items.map((it) => ({
-                vin: it.vin,
-                actualWashDate: new Date(it.actualWashDate),
-                washType: it.washType || 'STANDARD',
-                unitPrice: it.unitPrice ?? 150,
-                remarks: it.remarks ?? undefined,
-              })),
+              create: items.map((it) => {
+                const si = siByVin.get(it.vin.trim().toUpperCase());
+                const finalRemarks = appendSiToText(it.remarks, si);
+                return {
+                  vin: it.vin,
+                  actualWashDate: new Date(it.actualWashDate),
+                  washType: it.washType || 'STANDARD',
+                  unitPrice: it.unitPrice ?? 150,
+                  remarks: finalRemarks || undefined,
+                };
+              }),
             },
           },
           include: buildJobInclude(false),
@@ -511,6 +553,7 @@ export async function POST(request: NextRequest) {
         pricingMode: rawPricingMode,
         manualPriceNote: rawManualPriceNote,
         destWarehouseId: rawDestWarehouseId,
+        soldVehicleItems,
       } = body;
       const pickupBranchId = rawPickupBranchId || rawOriginBranchId;
 
@@ -531,9 +574,14 @@ export async function POST(request: NextRequest) {
       const manualPriceNote = typeof rawManualPriceNote === 'string' ? rawManualPriceNote.trim() : '';
       const distanceKm = typeof distance === 'number' ? distance : NaN;
 
-      const finalTransferReason = transferReason
+      const baseTransferReason = transferReason
         ? (distance && !transferReason.includes('ระยะทาง') ? `${transferReason} (ระยะทาง ${distance} กม.)` : transferReason)
         : (distance ? `ขนส่งรถสไลด์ (ระยะทาง ${distance} กม.)` : null);
+      const uniqueSlideSis = Array.from(new Set(siByVin.values()));
+      const finalTransferReason =
+        uniqueSlideSis.length > 0
+          ? appendSiToText(baseTransferReason, uniqueSlideSis.join(', '))
+          : baseTransferReason;
 
       const vinsList: string[] = Array.isArray(vins) && vins.length > 0
         ? vins
@@ -610,6 +658,33 @@ export async function POST(request: NextRequest) {
 
       // ทุกขั้นตอนที่เขียน DB อยู่ใน transaction เดียว — ถ้าล้มกลางทาง รถจะไม่ค้างสถานะ IN_TRANSIT
       const { job, originName, destName } = await prisma.$transaction(async (tx) => {
+        // กรณีระบุรถที่ขายออกไปแล้วซึ่งยังไม่มีแถวในตาราง Vehicle → สร้างแถวรองรับโดยคงสถานะ outOfStockAt ไว้
+        if (soldVehicleItems && soldVehicleItems.length > 0) {
+          const soldVins = soldVehicleItems.map((s) => s.vin.trim());
+          const existingSoldRows = await tx.vehicle.findMany({
+            where: { vin: { in: soldVins } },
+            select: { vin: true },
+          });
+          const knownSold = new Set(existingSoldRows.map((r) => r.vin.toUpperCase()));
+          const missingSold = soldVehicleItems.filter((s) => !knownSold.has(s.vin.trim().toUpperCase()));
+          if (missingSold.length > 0) {
+            const now = new Date();
+            await tx.vehicle.createMany({
+              data: missingSold.map((s) => ({
+                vin: s.vin.trim(),
+                model: s.model?.trim() || 'รถขายแล้ว (ระบุเลข SI)',
+                color: s.color?.trim() || '-',
+                licensePlate: s.licensePlate?.trim() || null,
+                companyId,
+                currentBranchId: pickupBranchId,
+                vehicleType: 'SOLD_NEW_CAR',
+                status: 'IN_TRANSIT',
+                outOfStockAt: now,
+              })),
+            });
+          }
+        }
+
         // Update vehicle status to IN_TRANSIT (จองรถ + ตรวจงานค้างซ้ำภายใต้ล็อก กันสั่งรถคันเดียวกันพร้อมกัน)
         await reserveVehiclesInTx(tx, vinsList, 'IN_TRANSIT', allowsOutOfStock);
 
@@ -647,13 +722,17 @@ export async function POST(request: NextRequest) {
             contractCost: contractCostPerCar > 0 ? contractCostPerCar : null,
             manualPriceNote: isManualPricing ? manualPriceNote : null,
             carWashItems: {
-              create: vinsList.map((v) => ({
-                vin: v,
-                actualWashDate: pickupDateTime ? new Date(pickupDateTime) : new Date(),
-                washType: 'VEHICLE_SLIDE',
-                unitPrice: costPerCar,
-                status: 'PENDING',
-              })),
+              create: vinsList.map((v) => {
+                const si = siByVin.get(v.trim().toUpperCase());
+                return {
+                  vin: v,
+                  actualWashDate: pickupDateTime ? new Date(pickupDateTime) : new Date(),
+                  washType: 'VEHICLE_SLIDE',
+                  unitPrice: costPerCar,
+                  status: 'PENDING',
+                  remarks: si ? formatSiTag(si) : undefined,
+                };
+              }),
             },
           },
           include: buildJobInclude(false),

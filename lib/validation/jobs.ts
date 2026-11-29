@@ -35,6 +35,7 @@ export const carWashJobItemSchema = z.object({
   color: optionalString(100, 'สีรถ'),
   licensePlate: optionalString(50, 'ทะเบียนรถ'),
   isCustomServiceVehicle: z.boolean().optional(),
+  siNumber: optionalString(60, 'เลขที่ใบขาย (SI)'),
 });
 
 export const createCarWashJobSchema = z.object({
@@ -102,6 +103,27 @@ export const createVehicleSlideJobSchema = z
     distance: optionalFiniteNumber({ min: 0, max: 100_000, label: 'ระยะทาง (กม.)' }),
     pricingMode: z.enum(['AUTO', 'MANUAL'], { error: 'โหมดการคิดราคาไม่ถูกต้อง' }).nullish(),
     manualPriceNote: optionalString(MANUAL_PRICE_NOTE_MAX_LENGTH, 'หมายเหตุการกรอกราคาเอง'),
+    siNumber: optionalString(60, 'เลขที่ใบขาย (SI)'),
+    soldVehicleItems: z
+      .array(
+        z.object({
+          vin: z
+            .string({ error: 'กรุณาระบุเลขตัวถัง (VIN)' })
+            .trim()
+            .min(1, 'กรุณาระบุเลขตัวถัง (VIN)')
+            .max(50, 'เลขตัวถัง (VIN) ต้องไม่เกิน 50 ตัวอักษร'),
+          siNumber: z
+            .string({ error: 'กรุณาระบุเลขที่ใบขาย (SI)' })
+            .trim()
+            .min(2, 'กรุณาระบุเลขที่ใบขาย (SI) อย่างน้อย 2 ตัวอักษร')
+            .max(60, 'เลขที่ใบขาย (SI) ต้องไม่เกิน 60 ตัวอักษร'),
+          model: optionalString(200, 'รุ่นรถ'),
+          color: optionalString(100, 'สีรถ'),
+          licensePlate: optionalString(50, 'ทะเบียนรถ'),
+        })
+      )
+      .max(50, 'ระบุรถที่ขายแล้วได้สูงสุด 50 คันต่อใบงาน')
+      .optional(),
   })
   .superRefine((data, ctx) => {
     const hasVins = (Array.isArray(data.vins) && data.vins.length > 0) || Boolean(data.vin);

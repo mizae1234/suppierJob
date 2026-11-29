@@ -5,6 +5,7 @@ import { useApp } from '@/context/AppContext';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { CompanyCode, Job, Vehicle } from '@/types';
+import type { SoldVehicleInput } from '@/components/jobs';
 import { getSupplierVendorCode } from '@/lib/job-utils';
 import {
   getSupplierWashConfig,
@@ -286,10 +287,53 @@ export function useCarWashOrder() {
       remarks: data.roNumber ? `RO: ${data.roNumber}` : '',
       isCustomServiceVehicle: true,
       roNumber: data.roNumber,
+      siNumber: data.siNumber?.trim() || undefined,
     };
 
     setSelectedItems(prev => [newItem, ...prev]);
-    showToast(`✓ เพิ่มรถ Service (${cleanPlate || cleanModel}) ลงในรายการเรียบร้อยแล้ว`, 'success');
+    showToast(`เพิ่มรถ Service (${cleanPlate || cleanModel}) ลงในรายการเรียบร้อยแล้ว`, 'success');
+  };
+
+  // Add sold (OUT_OF_STOCK) vehicle with Sales Invoice (SI No.)
+  const handleAddSoldVehicle = (data: SoldVehicleInput) => {
+    const cleanVin = data.vin.trim().toUpperCase();
+    const cleanSi = data.siNumber.trim();
+
+    if (selectedItems.some(it => it.vin === cleanVin)) {
+      showToast(`รถเลขตัวถัง "${cleanVin}" อยู่ในรายการสั่งล้างแล้ว`, 'warning');
+      return;
+    }
+
+    const existing = data.existingVehicle || vehicles.find(v => v.vin === cleanVin);
+    if (existing?.activeJob) {
+      showToast(
+        `รถคันนี้มีงานค้างอยู่ (ใบงาน ${existing.activeJob.jobNumber}) — สั่งงานซ้ำได้เมื่องานเดิมเสร็จสิ้น`,
+        'warning'
+      );
+      return;
+    }
+
+    const defaultSvc = getDefaultWashService(categoryServices, supplierServices, carCategory, 'STOCK');
+
+    const newItem: SelectedWashItem = {
+      vin: cleanVin,
+      model: data.model?.trim() || existing?.model || 'รถใหม่ (ขายแล้ว)',
+      color: data.color?.trim() || existing?.color || 'ไม่ระบุสี',
+      licensePlate: data.licensePlate?.trim() || existing?.licensePlate || undefined,
+      actualWashDate: new Date().toISOString().slice(0, 10),
+      washType: defaultSvc.code,
+      unitPrice: defaultSvc.price,
+      priceType: defaultSvc.priceType,
+      minPrice: defaultSvc.minPrice,
+      maxPrice: defaultSvc.maxPrice,
+      washReason: 'ก่อนส่งมอบให้ลูกค้า',
+      remarks: '',
+      isSoldVehicle: true,
+      siNumber: cleanSi,
+    };
+
+    setSelectedItems(prev => [newItem, ...prev]);
+    showToast(`เพิ่มรถที่ขายแล้ว (${cleanVin} • SI: ${cleanSi}) ลงในรายการเรียบร้อยแล้ว`, 'success');
   };
 
   // Update item field
@@ -406,6 +450,7 @@ export function useCarWashOrder() {
             unitPrice: it.unitPrice,
             remarks: combinedRemarks,
             isCustomServiceVehicle: it.isCustomServiceVehicle,
+            siNumber: it.siNumber,
           };
         }),
         requestedBy,
@@ -454,6 +499,7 @@ export function useCarWashOrder() {
     handleToggleVehicle,
     handleRemoveSelectedItem,
     handleAddCustomServiceVehicle,
+    handleAddSoldVehicle,
     updateItemField,
     orderFinancials,
     totalEstimatedCost,

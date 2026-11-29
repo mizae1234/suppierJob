@@ -6,6 +6,7 @@ import { formatThaiDate } from '@/lib/date-utils';
 import { getJobTotalCost } from '@/lib/job-utils';
 import { getWashServiceDisplay } from '@/lib/car-wash-rates';
 import { getFailedAttemptFee, getFailedAttemptItemPrice, isFailedAttemptJob, SLIDE_FAILED_ATTEMPT_LABEL } from '@/lib/slide-failed-attempt';
+import { extractSiNumber } from '@/lib/sales-invoice-ref';
 import { Job } from '@/types';
 import { VehicleDetailModal, VehicleRecord } from '@/components/vehicles';
 import CustomDropdown, { DropdownOption } from '@/components/ui/CustomDropdown';
@@ -157,6 +158,7 @@ export default function VehicleReportTab({
             supplierName: job.supplierName,
             d365PoNumber: job.d365PoNumber || null,
             invoiceNumber: job.invoiceNumber || null,
+            siNumber: extractSiNumber(item.remarks) || extractSiNumber(job.transferReason),
             remarks: item.remarks || null,
             pricingMode: job.jobType === 'VEHICLE_SLIDE' ? (job.pricingMode || 'AUTO') : null,
             contractCost: job.contractCost ?? null,
@@ -186,10 +188,11 @@ export default function VehicleReportTab({
           supplierName: job.supplierName,
           d365PoNumber: job.d365PoNumber || null,
           invoiceNumber: job.invoiceNumber || null,
+          siNumber: extractSiNumber(job.transferReason),
           pricingMode: job.pricingMode || 'AUTO',
           contractCost: job.contractCost ?? null,
           manualPriceNote: job.manualPriceNote || null,
-          remarks: null,
+          remarks: job.transferReason || null,
         });
       }
     }
@@ -326,7 +329,8 @@ export default function VehicleReportTab({
           r.vehicleModel.toLowerCase().includes(q) ||
           r.jobNumber.toLowerCase().includes(q) ||
           (r.d365PoNumber?.toLowerCase().includes(q) ?? false) ||
-          (r.invoiceNumber?.toLowerCase().includes(q) ?? false);
+          (r.invoiceNumber?.toLowerCase().includes(q) ?? false) ||
+          (r.siNumber?.toLowerCase().includes(q) ?? false);
         if (!match) return false;
       }
       // Company
@@ -407,6 +411,7 @@ export default function VehicleReportTab({
             ? 'นับยอด (มี PO)'
             : 'ยังไม่นับยอด (ยังไม่มี PO)',
         'เลข Invoice': r.invoiceNumber || '-',
+        'เลขที่ใบขาย (SI)': r.siNumber || '-',
         'วิธีคิดค่าบริการ': r.jobType === 'VEHICLE_SLIDE' ? (r.pricingMode === 'MANUAL' ? 'กรอกเอง' : 'คำนวณอัตโนมัติ') : '-',
         'ราคาตามสัญญา (บาท)': r.pricingMode === 'MANUAL' ? (r.contractCost ?? '-') : '-',
         'ราคาตามใบงาน (บาท)': r.unitPrice,
@@ -434,6 +439,7 @@ export default function VehicleReportTab({
       { wch: 14 },  // สถานะ
       { wch: 24 },  // การนับยอด
       { wch: 18 },  // เลข Invoice
+      { wch: 18 },  // เลขที่ใบขาย (SI)
       { wch: 16 },  // วิธีคิดค่าบริการ
       { wch: 18 },  // ราคาตามสัญญา (บาท)
       { wch: 18 },  // ราคาตามใบงาน (บาท)
@@ -552,7 +558,7 @@ export default function VehicleReportTab({
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               type="text"
-              placeholder="ค้นหา VIN, ทะเบียนรถ, รุ่นรถ, เลขใบสั่งงาน, เลข PO หรือ Invoice..."
+              placeholder="ค้นหา VIN, ทะเบียนรถ, รุ่นรถ, เลขใบสั่งงาน, เลข PO, เลข SI หรือ Invoice..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full h-10 pl-10 pr-4 rounded-xl border border-gray-200 text-xs focus:ring-2 focus:ring-[#0f5238]/20 focus:border-[#0f5238] outline-none bg-white"
@@ -959,6 +965,11 @@ export default function VehicleReportTab({
                                     <p className="text-[10px] text-gray-400 mt-0.5">
                                       {formatThaiDate(r.serviceDate)}
                                     </p>
+                                    {r.siNumber && (
+                                      <span className="inline-flex items-center mt-1 px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-800 border border-indigo-200/70 font-mono text-[10px] font-bold">
+                                        SI: {r.siNumber}
+                                      </span>
+                                    )}
                                   </td>
 
                                   {/* 2. Service + Compact Branch/Route */}
@@ -1118,6 +1129,11 @@ export default function VehicleReportTab({
                             <p className="text-[10px] text-gray-400 mt-0.5">
                               {formatThaiDate(r.serviceDate)}
                             </p>
+                            {r.siNumber && (
+                              <span className="inline-flex items-center mt-1 px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-800 border border-indigo-200/70 font-mono text-[10px] font-bold">
+                                SI: {r.siNumber}
+                              </span>
+                            )}
                           </td>
 
                           {/* 3. Service + Route */}

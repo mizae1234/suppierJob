@@ -112,6 +112,16 @@ export function WashItemCard({
                 RO: {item.roNumber}
               </span>
             )}
+            {item.isSoldVehicle && (
+              <span className="px-2 py-0.5 rounded-md bg-purple-50 border border-purple-200 text-purple-800 font-bold text-[10px] shadow-2xs">
+                รถขายแล้ว
+              </span>
+            )}
+            {item.siNumber && (
+              <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono font-bold text-[10px] shadow-2xs">
+                SI: {item.siNumber}
+              </span>
+            )}
             <span className="text-gray-500 text-xs font-medium">
               • {item.model} <span className="text-gray-400 font-normal">({item.color})</span>
             </span>

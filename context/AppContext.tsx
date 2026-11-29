@@ -31,6 +31,7 @@ interface CreateCarWashParams {
     color?: string;
     licensePlate?: string;
     isCustomServiceVehicle?: boolean;
+    siNumber?: string;
   }>;
   requestedBy: string;
   requesterPosition?: string;
@@ -71,6 +72,15 @@ interface CreateVehicleSlideParams {
   customOriginAddress?: string;
   customOriginLat?: number;
   customOriginLng?: number;
+  // เลขที่ใบขาย (Sales Invoice) สำหรับรถที่ขายออกจากสต็อก (OUT_OF_STOCK)
+  siNumber?: string;
+  soldVehicleItems?: Array<{
+    vin: string;
+    siNumber: string;
+    model?: string;
+    color?: string;
+    licensePlate?: string;
+  }>;
 }
 
 interface CreateInvoiceParams {
@@ -649,6 +659,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           pricingMode: params.pricingMode,
           manualPriceNote: params.manualPriceNote,
           destWarehouseId: params.destWarehouseId,
+          siNumber: params.siNumber,
+          soldVehicleItems: params.soldVehicleItems,
         }),
       });
       const data = await res.json();

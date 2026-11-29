@@ -3,6 +3,7 @@
 import React from 'react';
 import {
   Check,
+  FileText,
   Loader2,
   Lock,
   Minus,
@@ -26,6 +27,7 @@ interface VehiclePickerState {
   someFilteredSelected: boolean;
   onToggleSelectAll: () => void;
   onOpenAddServiceModal: (initialTerm: string) => void;
+  onOpenAddSoldModal: (initialTerm: string) => void;
 }
 
 interface BusyVehicleCancelState {
@@ -71,6 +73,7 @@ export function VehiclePickerCard({
     someFilteredSelected,
     onToggleSelectAll,
     onOpenAddServiceModal,
+    onOpenAddSoldModal,
   } = picker;
 
   return (
@@ -116,9 +119,20 @@ export function VehiclePickerCard({
           </button>
         </div>
       ) : (
-        <p className="text-[11px] text-gray-500 -mt-1 px-0.5 leading-tight">
-          เลือกรถจากสต็อกสาขาที่ต้องการส่งล้าง
-        </p>
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50/90 border border-slate-200/70 text-[11px]">
+          <span className="text-slate-600 font-medium truncate">
+            รถในสต็อกสาขาที่พร้อมส่งล้าง
+          </span>
+          <button
+            type="button"
+            onClick={() => onOpenAddSoldModal(searchTags[searchTags.length - 1] || '')}
+            className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100/80 border border-indigo-200/70 shrink-0 cursor-pointer flex items-center gap-1 transition-all"
+            title="สำหรับรถที่ออกใบขาย (SI) ออกจากสต็อก D365 แล้ว แต่ยังต้องส่งล้างก่อนส่งมอบลูกค้า"
+          >
+            <FileText className="w-3 h-3" />
+            <span>เพิ่มรถที่ขายแล้ว (เลข SI)</span>
+          </button>
+        </div>
       )}
 
       {/* VIN & License search — Tag-based */}
@@ -198,9 +212,19 @@ export function VehiclePickerCard({
                   ? searchTags.length > 0
                     ? 'หากเป็นรถลูกค้านอกสต็อก สามารถคลิกเพิ่มเพื่อส่งล้างได้ทันที'
                     : 'ลองพิมพ์เลขทะเบียนรถเพื่อค้นหา หรือคลิกปุ่มเพื่อระบุรถนอกสต็อก'
-                  : 'ลองเปลี่ยนคำค้นหา หรือเลือกสาขาอื่น'}
+                  : 'หากรถถูกออกใบขายออกจากสต็อก D365 แล้ว สามารถเพิ่มด้วยเลขที่ใบขาย (SI) ได้'}
               </p>
             </div>
+            {carCategory === 'NEW_CAR' && (
+              <button
+                type="button"
+                onClick={() => onOpenAddSoldModal(searchTags[searchTags.length - 1] || '')}
+                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 mt-1"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>เพิ่มรถที่ขายแล้ว (อ้างอิงเลข SI)</span>
+              </button>
+            )}
             {carCategory === 'SERVICE' && (
               <div className="flex flex-col sm:flex-row items-center gap-2 mt-1">
                 {searchTags.length > 0 && (

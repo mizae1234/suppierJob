@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Sparkles } from 'lucide-react';
 import { useTheme } from '@/hooks/useTheme';
 import {
   AddServiceVehicleModal,
+  AddSoldVehicleModal,
   CancelJobConfirmModal,
   D365VendorWarning,
   SupplierSelector,
@@ -32,6 +33,14 @@ export default function CreateCarWashPage() {
     categoryServices: order.categoryServices,
     supplierServices: order.supplierServices,
   });
+
+  const [showAddSoldModal, setShowAddSoldModal] = useState(false);
+  const [addSoldInitialTerm, setAddSoldInitialTerm] = useState('');
+
+  const handleOpenAddSoldModal = (initialTerm: string) => {
+    setAddSoldInitialTerm(initialTerm);
+    setShowAddSoldModal(true);
+  };
 
   const selectedVins = useMemo(
     () => new Set(order.selectedItems.map(it => it.vin)),
@@ -107,6 +116,7 @@ export default function CreateCarWashPage() {
               someFilteredSelected: picker.someFilteredSelected,
               onToggleSelectAll: picker.handleToggleSelectAllFiltered,
               onOpenAddServiceModal: picker.openAddServiceModal,
+              onOpenAddSoldModal: handleOpenAddSoldModal,
             }}
             onToggleVehicle={order.handleToggleVehicle}
             onQuickAddCustomVehicle={order.handleAddCustomServiceVehicle}
@@ -180,6 +190,17 @@ export default function CreateCarWashPage() {
         onClose={() => picker.setShowAddServiceModal(false)}
         onAddVehicle={order.handleAddCustomServiceVehicle}
         initialSearchTerm={picker.addServiceInitialTerm}
+      />
+
+      {/* Add Sold (OUT_OF_STOCK) Vehicle with SI Modal */}
+      <AddSoldVehicleModal
+        isOpen={showAddSoldModal}
+        onClose={() => setShowAddSoldModal(false)}
+        mode="CAR_WASH"
+        vehicles={order.vehicles}
+        selectedBranchId={order.selectedBranchId}
+        initialSearchTerm={addSoldInitialTerm}
+        onAddVehicle={order.handleAddSoldVehicle}
       />
     </div>
   );

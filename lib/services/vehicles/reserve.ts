@@ -23,7 +23,7 @@ export async function buildBusyConflictBody(
 
 export function buildOutOfStockBody(outOfStock: { vin: string; licensePlate: string | null }[]) {
   return {
-    error: `รถต่อไปนี้ไม่อยู่ในสต็อกแล้ว (ตามข้อมูล D365) สั่งงานไม่ได้: ${outOfStock
+    error: `รถต่อไปนี้ไม่อยู่ในสต็อกแล้ว (ตามข้อมูล D365) หากเป็นรถที่ขายออกแล้วกรุณาระบุเลขที่ใบขาย (SI): ${outOfStock
       .map((v) => getVehicleLabel(v.vin, v.licensePlate))
       .join(', ')}`,
     outOfStockVins: outOfStock.map((v) => v.vin),
@@ -39,25 +39,63 @@ export async function reserveVehiclesInTx(
   tx: Prisma.TransactionClient,
   vins: string[],
   newStatus: 'IN_WASH' | 'IN_TRANSIT',
-  allowsOutOfStock: boolean
+  allowsOutOfStock: boolean | Set<string>
 ): Promise<void> {
   const uniqueVins = [...new Set(vins.filter(Boolean))];
   if (uniqueVins.length === 0) return;
 
-  const res = await tx.vehicle.updateMany({
-    where: {
-      vin: { in: uniqueVins },
-      ...(allowsOutOfStock ? {} : { status: { not: 'OUT_OF_STOCK' } }),
-    },
-    data: { status: newStatus },
-  });
+  const isVinAllowedOutOfStock = (vin: string) =>
+    allowsOutOfStock === true ||
+    (allowsOutOfStock instanceof Set && allowsOutOfStock.has(vin.trim().toUpperCase()));
 
-  if (res.count !== uniqueVins.length) {
+  const allowAllOutOfStock = allowsOutOfStock === true;
+  const allowedList =
+    allowsOutOfStock instanceof Set
+      ? uniqueVins.filter((v) => allowsOutOfStock.has(v.trim().toUpperCase()))
+      : [];
+  const restrictedList =
+    allowsOutOfStock instanceof Set
+      ? uniqueVins.filter((v) => !allowsOutOfStock.has(v.trim().toUpperCase()))
+      : [];
+
+  let updatedCount = 0;
+  if (allowAllOutOfStock) {
+    const res = await tx.vehicle.updateMany({
+      where: { vin: { in: uniqueVins } },
+      data: { status: newStatus },
+    });
+    updatedCount = res.count;
+  } else if (allowsOutOfStock instanceof Set) {
+    if (allowedList.length > 0) {
+      const r1 = await tx.vehicle.updateMany({
+        where: { vin: { in: allowedList } },
+        data: { status: newStatus },
+      });
+      updatedCount += r1.count;
+    }
+    if (restrictedList.length > 0) {
+      const r2 = await tx.vehicle.updateMany({
+        where: { vin: { in: restrictedList }, status: { not: 'OUT_OF_STOCK' } },
+        data: { status: newStatus },
+      });
+      updatedCount += r2.count;
+    }
+  } else {
+    const res = await tx.vehicle.updateMany({
+      where: { vin: { in: uniqueVins }, status: { not: 'OUT_OF_STOCK' } },
+      data: { status: newStatus },
+    });
+    updatedCount = res.count;
+  }
+
+  if (updatedCount !== uniqueVins.length) {
     const rows = await tx.vehicle.findMany({
       where: { vin: { in: uniqueVins } },
       select: { vin: true, licensePlate: true, status: true },
     });
-    const outOfStock = allowsOutOfStock ? [] : rows.filter((r) => r.status === 'OUT_OF_STOCK');
+    const outOfStock = rows.filter(
+      (r) => r.status === 'OUT_OF_STOCK' && !isVinAllowedOutOfStock(r.vin)
+    );
     if (outOfStock.length > 0) {
       throw new ConflictError(buildOutOfStockBody(outOfStock));
     }

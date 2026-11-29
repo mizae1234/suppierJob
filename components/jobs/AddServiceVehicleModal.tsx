@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { X, Wrench, Car, Hash, FileText, Check, AlertCircle, ChevronDown } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Car, Check, AlertCircle, ChevronDown } from 'lucide-react';
 import { useTheme } from '@/hooks/useTheme';
+import { SI_NUMBER_MAX_LENGTH } from '@/lib/sales-invoice-ref';
 
 export interface AddServiceVehicleModalProps {
   isOpen: boolean;
@@ -13,6 +14,7 @@ export interface AddServiceVehicleModalProps {
     color: string;
     vin?: string;
     roNumber?: string;
+    siNumber?: string;
   }) => void;
   initialSearchTerm?: string;
 }
@@ -34,51 +36,32 @@ const COMMON_COLORS = [
   'ทอง',
 ];
 
-export function AddServiceVehicleModal({
-  isOpen,
+function AddServiceVehicleModalBody({
   onClose,
   onAddVehicle,
   initialSearchTerm = '',
-}: AddServiceVehicleModalProps) {
+}: Omit<AddServiceVehicleModalProps, 'isOpen'>) {
   const theme = useTheme();
+  const trimmedInitial = initialSearchTerm.trim();
+  const initialIsVin = /^[0-9A-HJ-NPR-Z]{17}$/i.test(trimmedInitial);
 
-  const [licensePlate, setLicensePlate] = useState('');
+  const [licensePlate, setLicensePlate] = useState(initialIsVin ? '' : trimmedInitial);
   const [model, setModel] = useState('');
   const [color, setColor] = useState('');
-  const [vin, setVin] = useState('');
+  const [vin, setVin] = useState(initialIsVin ? trimmedInitial.toUpperCase() : '');
   const [roNumber, setRoNumber] = useState('');
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [siNumber, setSiNumber] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(initialIsVin);
   const [errorMsg, setErrorMsg] = useState('');
-
-  // Auto-detect if initialSearchTerm looks like a plate or VIN
-  useEffect(() => {
-    if (!isOpen) return;
-    setErrorMsg('');
-    const term = initialSearchTerm.trim();
-    if (term) {
-      if (/^[0-9A-HJ-NPR-Z]{17}$/i.test(term)) {
-        setVin(term.toUpperCase());
-        setLicensePlate('');
-      } else {
-        setLicensePlate(term);
-        setVin('');
-      }
-    } else {
-      setLicensePlate('');
-      setVin('');
-      setRoNumber('');
-    }
-  }, [isOpen, initialSearchTerm]);
-
-  if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanPlate = licensePlate.trim();
     const cleanModel = model.trim();
+    const cleanVin = vin.trim().toUpperCase();
 
-    if (!cleanPlate && !vin.trim()) {
-      setErrorMsg('กรุณาระบุเลขทะเบียนรถ');
+    if (!cleanPlate && !cleanVin) {
+      setErrorMsg('กรุณาระบุเลขทะเบียนรถ หรือเลขตัวถัง (VIN) อย่างน้อย 1 อย่าง');
       return;
     }
 
@@ -86,34 +69,38 @@ export function AddServiceVehicleModal({
       licensePlate: cleanPlate,
       model: cleanModel || 'รถลูกค้า Service',
       color: color.trim() || 'ไม่ระบุสี',
-      vin: vin.trim() ? vin.trim().toUpperCase() : undefined,
+      vin: cleanVin || undefined,
       roNumber: roNumber.trim() || undefined,
+      siNumber: siNumber.trim() || undefined,
     });
 
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div 
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+      onClick={onClose}
+    >
+      <div
         className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl flex flex-col gap-4 border border-gray-100 max-h-[90vh] overflow-y-auto"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-gray-100">
           <div className="flex items-center gap-3">
-            <div 
-              className="w-10 h-10 rounded-2xl flex items-center justify-center text-lg shadow-inner"
+            <div
+              className="w-10 h-10 rounded-2xl flex items-center justify-center shadow-inner"
               style={{ backgroundColor: `${theme.primary}15`, color: theme.primary }}
             >
-              🚗
+              <Car className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-base font-bold text-gray-900 leading-tight">
-                เพิ่มรถ Service จากทะเบียน
+                เพิ่มรถ Service นอกสต็อก
               </h3>
               <p className="text-xs text-gray-500 mt-0.5">
-                กรอกเพียงเลขทะเบียนรถเพื่อส่งล้างได้ทันที
+                กรอกเลขทะเบียนรถ (หรือระบุ VIN / เลข SI ในข้อมูลเพิ่มเติม)
               </p>
             </div>
           </div>
@@ -134,13 +121,13 @@ export function AddServiceVehicleModal({
         )}
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          {/* 1. License Plate (Only required field) */}
+          {/* 1. License Plate */}
           <div>
-            <label className="block text-xs font-bold text-gray-800 mb-1.5 flex items-center gap-1.5">
+            <label className="text-xs font-bold text-gray-800 mb-1.5 flex items-center gap-1.5">
               <span>เลขทะเบียนรถ</span>
-              <span className="text-red-500 font-bold">*</span>
+              {!vin.trim() && <span className="text-red-500 font-bold">*</span>}
               <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                กรอกแค่ทะเบียนก็พอ
+                กรอกทะเบียน หรือ VIN ก็ได้
               </span>
             </label>
             <div className="relative">
@@ -157,7 +144,7 @@ export function AddServiceVehicleModal({
               />
             </div>
             <p className="text-[11px] text-gray-400 mt-1">
-              กด Enter เพื่อเพิ่มลงรายการสั่งล้างทันที (รุ่นจะกำหนดเป็น 'รถลูกค้า Service' ให้อัตโนมัติ)
+              กด Enter เพื่อเพิ่มลงรายการสั่งล้างทันที (หากเป็นรถป้ายแดงยังไม่มีทะเบียน ให้ระบุ VIN ด้านล่างแทนได้)
             </p>
           </div>
 
@@ -170,7 +157,7 @@ export function AddServiceVehicleModal({
             >
               <span className="flex items-center gap-1.5">
                 <Car className="w-3.5 h-3.5 text-gray-400" />
-                <span>ระบุข้อมูลเพิ่มเติม (รุ่น, สี, เลข RO - ไม่บังคับ)</span>
+                <span>ระบุข้อมูลเพิ่มเติม (รุ่น, สี, เลข RO, เลข SI, VIN - ไม่บังคับ)</span>
               </span>
               <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${showAdvanced ? 'rotate-180' : ''}`} />
             </button>
@@ -237,18 +224,33 @@ export function AddServiceVehicleModal({
                   />
                 </div>
 
-                {/* RO No */}
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
-                    เลขที่ใบสั่งซ่อม / RO No.
-                  </label>
-                  <input
-                    type="text"
-                    value={roNumber}
-                    onChange={e => setRoNumber(e.target.value)}
-                    placeholder="เช่น RO-670912 (อ้างอิงศูนย์บริการ)"
-                    className="w-full h-8 px-2.5 rounded-lg border border-gray-200 text-xs text-gray-900 focus:outline-none focus:border-[#0f5238] bg-white"
-                  />
+                {/* RO No & SI No */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">
+                      เลขที่ใบสั่งซ่อม (RO No.)
+                    </label>
+                    <input
+                      type="text"
+                      value={roNumber}
+                      onChange={e => setRoNumber(e.target.value)}
+                      placeholder="เช่น RO-670912"
+                      className="w-full h-8 px-2.5 rounded-lg border border-gray-200 text-xs text-gray-900 focus:outline-none focus:border-[#0f5238] bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">
+                      เลขที่ใบขาย (SI No.)
+                    </label>
+                    <input
+                      type="text"
+                      value={siNumber}
+                      maxLength={SI_NUMBER_MAX_LENGTH}
+                      onChange={e => setSiNumber(e.target.value)}
+                      placeholder="เช่น SI-2611-00123"
+                      className="w-full h-8 px-2.5 rounded-lg border border-gray-200 text-xs text-gray-900 focus:outline-none focus:border-[#0f5238] bg-white"
+                    />
+                  </div>
                 </div>
 
                 {/* VIN */}
@@ -259,7 +261,10 @@ export function AddServiceVehicleModal({
                   <input
                     type="text"
                     value={vin}
-                    onChange={e => setVin(e.target.value.toUpperCase())}
+                    onChange={e => {
+                      setVin(e.target.value.toUpperCase());
+                      setErrorMsg('');
+                    }}
                     placeholder="ถ้ามี VIN ระบุที่นี่ (หากไม่ระบุ ระบบสร้างให้อัตโนมัติ)"
                     className="w-full h-8 px-2.5 rounded-lg border border-gray-200 text-xs font-mono text-gray-900 focus:outline-none focus:border-[#0f5238] bg-white placeholder:font-sans"
                   />
@@ -288,5 +293,17 @@ export function AddServiceVehicleModal({
         </form>
       </div>
     </div>
+  );
+}
+
+export function AddServiceVehicleModal(props: AddServiceVehicleModalProps) {
+  if (!props.isOpen) return null;
+  return (
+    <AddServiceVehicleModalBody
+      key={props.initialSearchTerm || ''}
+      onClose={props.onClose}
+      onAddVehicle={props.onAddVehicle}
+      initialSearchTerm={props.initialSearchTerm}
+    />
   );
 }

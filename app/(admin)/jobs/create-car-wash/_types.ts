@@ -34,7 +34,9 @@ export interface SelectedWashItem {
   washReason: string;
   remarks: string;
   isCustomServiceVehicle?: boolean;
+  isSoldVehicle?: boolean;
   roNumber?: string;
+  siNumber?: string;
 }
 
 export interface CustomServiceVehicleInput {
@@ -43,6 +45,7 @@ export interface CustomServiceVehicleInput {
   color?: string;
   vin?: string;
   roNumber?: string;
+  siNumber?: string;
 }
 
 export interface WashOrderFinancials {

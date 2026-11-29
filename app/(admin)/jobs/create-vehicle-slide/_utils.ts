@@ -89,6 +89,14 @@ export function validateSlideJobForm(
   return null;
 }
 
+export interface SoldSlideVehicleItem {
+  vin: string;
+  siNumber: string;
+  model?: string;
+  color?: string;
+  licensePlate?: string;
+}
+
 export interface BuildSlideJobPayloadInput {
   companyCode: CompanyCode;
   branchId: string;
@@ -101,6 +109,7 @@ export interface BuildSlideJobPayloadInput {
   customDest: CustomDestPoint | null;
   supplierId: string;
   selectedVins: string[];
+  soldVehicleItems?: SoldSlideVehicleItem[];
   scheduleContact: ScheduleContactValues;
   requestedBy: string;
   requesterPosition: string;
@@ -122,6 +131,10 @@ export function buildSlideJobPayload(input: BuildSlideJobPayloadInput) {
     supplierId: input.supplierId,
     vin: input.selectedVins[0],
     vins: input.selectedVins,
+    soldVehicleItems:
+      input.soldVehicleItems && input.soldVehicleItems.length > 0
+        ? input.soldVehicleItems
+        : undefined,
     pickupDateTime: input.scheduleContact.pickupDateTime,
     deliveryDateTime: input.scheduleContact.deliveryDateTime,
     contactPerson: input.scheduleContact.contactPerson,
