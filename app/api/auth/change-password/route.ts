@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'กรุณากรอกรหัสผ่านปัจจุบันและรหัสผ่านใหม่' }, { status: 400 });
     }
 
-    const strengthError = validatePasswordStrength(newPassword);
+    const strengthError = validatePasswordStrength(newPassword, { username: user.username });
     if (strengthError) return NextResponse.json({ error: strengthError }, { status: 400 });
 
     const dbUser = await prisma.user.findUnique({ where: { id: user.id }, select: { password: true } });

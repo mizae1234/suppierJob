@@ -135,16 +135,6 @@ export default function UserManagementPage() {
     }
   }, [currentUser, fetchUsers]);
 
-  // Quick Password Generator
-  const generatePassword = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
-    let pwd = '';
-    for (let i = 0; i < 10; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return pwd;
-  };
-
   // Open Create Modal
   const handleOpenCreate = () => {
     setEditingUser(null);

@@ -141,7 +141,7 @@ export const openApiSpec = {
                 required: ['newPassword'],
                 properties: {
                   currentPassword: { type: 'string', description: 'รหัสผ่านเดิม (ไม่บังคับถ้าเป็นผู้ใช้ที่ต้องเปลี่ยนรหัส)' },
-                  newPassword: { type: 'string', minLength: 6, example: 'NewSecret123!' },
+                  newPassword: { type: 'string', minLength: 8, maxLength: 72, example: 'NewSecret123!' },
                 },
               },
             },
@@ -598,7 +598,7 @@ export const openApiSpec = {
               schema: {
                 type: 'object',
                 required: ['newPassword'],
-                properties: { newPassword: { type: 'string', minLength: 6 } },
+                properties: { newPassword: { type: 'string', minLength: 8, maxLength: 72 } },
               },
             },
           },

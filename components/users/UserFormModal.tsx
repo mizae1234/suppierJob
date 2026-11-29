@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useTheme } from '@/hooks/useTheme';
 import { UserItem, CompanyData, SupplierData } from './types';
 import {
@@ -15,35 +15,8 @@ import {
   RotateCw,
 } from 'lucide-react';
 import CustomDropdown, { DropdownOption } from '@/components/ui/CustomDropdown';
-
-// สุ่มรหัสผ่านที่ผ่านนโยบายของระบบเสมอ (≥ 8 ตัว มีทั้งตัวอักษรและตัวเลข)
-function generatePassword(): string {
-  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz';
-  const digits = '23456789';
-  const chars = letters + digits + '@#$';
-  const rand = new Uint32Array(10);
-  crypto.getRandomValues(rand);
-  let pwd = '';
-  for (let i = 0; i < rand.length; i++) {
-    const set = i === 0 ? letters : i === 1 ? digits : chars;
-    pwd += set.charAt(rand[i] % set.length);
-  }
-  // สลับตำแหน่งเพื่อไม่ให้ตัวอักษร/ตัวเลขอยู่หน้าเสมอ
-  const arr = pwd.split('');
-  const swap = new Uint32Array(arr.length);
-  crypto.getRandomValues(swap);
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = swap[i] % (i + 1);
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr.join('');
-}
-
-function passwordPolicyError(pw: string): string | null {
-  if (!pw || pw.length < 8) return 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร';
-  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return 'รหัสผ่านต้องมีทั้งตัวอักษรและตัวเลข';
-  return null;
-}
+import { evaluatePasswordPolicy, generateSecurePassword } from '@/lib/password-policy';
+import { PasswordStrengthChecklist } from '@/components/ui/PasswordStrengthChecklist';
 
 export interface UserFormModalProps {
   isOpen: boolean;
@@ -55,35 +28,19 @@ export interface UserFormModalProps {
   showToast: (msg: string, type: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
-export function UserFormModal({
-  isOpen,
+function UserFormModalBody({
   editingUser,
   companies,
   suppliers,
   onClose,
   onSuccess,
   showToast,
-}: UserFormModalProps) {
+}: Omit<UserFormModalProps, 'isOpen'>) {
   const theme = useTheme();
 
-  const [formData, setFormData] = useState({
-    username: '',
-    password: '',
-    displayName: '',
-    firstName: '',
-    lastName: '',
-    position: '',
-    phone: '',
-    role: 'BRANCH' as 'MASTER' | 'ADMIN' | 'BRANCH' | 'SUPPLIER',
-    companyId: '',
-    branchId: '',
-    supplierId: '',
-  });
-  const [formSubmitting, setFormSubmitting] = useState(false);
-
-  useEffect(() => {
+  const [formData, setFormData] = useState(() => {
     if (editingUser) {
-      setFormData({
+      return {
         username: editingUser.username,
         password: '',
         displayName: editingUser.displayName,
@@ -95,27 +52,28 @@ export function UserFormModal({
         companyId: editingUser.companyId || (companies[0]?.id || ''),
         branchId: editingUser.branchId || '',
         supplierId: editingUser.supplierId || (suppliers[0]?.id || ''),
-      });
-    } else if (isOpen) {
-      const defaultCompany = companies[0]?.id || '';
-      const defaultBranch = companies[0]?.branches[0]?.id || '';
-      const defaultSupplier = suppliers[0]?.id || '';
-
-      setFormData({
-        username: '',
-        password: generatePassword(),
-        displayName: '',
-        firstName: '',
-        lastName: '',
-        position: '',
-        phone: '',
-        role: 'BRANCH',
-        companyId: defaultCompany,
-        branchId: defaultBranch,
-        supplierId: defaultSupplier,
-      });
+      };
     }
-  }, [editingUser, isOpen, companies, suppliers]);
+    return {
+      username: '',
+      password: generateSecurePassword(),
+      displayName: '',
+      firstName: '',
+      lastName: '',
+      position: '',
+      phone: '',
+      role: 'BRANCH' as 'MASTER' | 'ADMIN' | 'BRANCH' | 'SUPPLIER',
+      companyId: companies[0]?.id || '',
+      branchId: companies[0]?.branches[0]?.id || '',
+      supplierId: suppliers[0]?.id || '',
+    };
+  });
+  const [formSubmitting, setFormSubmitting] = useState(false);
+
+  const passwordEvaluation = useMemo(
+    () => evaluatePasswordPolicy(formData.password, { username: formData.username }),
+    [formData.password, formData.username]
+  );
 
   const modalBranches = useMemo(() => {
     if (!formData.companyId) return [];
@@ -152,8 +110,6 @@ export function UserFormModal({
       dot: '#f59e0b',
     })),
   ], [suppliers]);
-
-  if (!isOpen && !editingUser) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -195,9 +151,8 @@ export function UserFormModal({
           setFormSubmitting(false);
           return;
         }
-        const policyError = passwordPolicyError(formData.password);
-        if (policyError) {
-          showToast(policyError, 'warning');
+        if (!passwordEvaluation.valid) {
+          showToast(passwordEvaluation.error || 'รหัสผ่านไม่ผ่านเกณฑ์ความปลอดภัย', 'warning');
           setFormSubmitting(false);
           return;
         }
@@ -294,8 +249,8 @@ export function UserFormModal({
                   </label>
                   <button
                     type="button"
-                    onClick={() => setFormData(prev => ({ ...prev, password: generatePassword() }))}
-                    className="text-[10px] text-emerald-600 hover:underline flex items-center gap-0.5"
+                    onClick={() => setFormData(prev => ({ ...prev, password: generateSecurePassword() }))}
+                    className="text-[10px] text-emerald-600 hover:underline flex items-center gap-0.5 cursor-pointer"
                   >
                     <RefreshCw className="w-2.5 h-2.5" /> สุ่มรหัส
                   </button>
@@ -312,6 +267,12 @@ export function UserFormModal({
               </div>
             )}
           </div>
+
+          {!editingUser && (
+            <div className="p-3 rounded-xl bg-gray-50/80 border border-gray-100">
+              <PasswordStrengthChecklist evaluation={passwordEvaluation} compact />
+            </div>
+          )}
 
           {/* Display Name */}
           <div>
@@ -382,19 +343,19 @@ export function UserFormModal({
               บทบาทและสิทธิ์การใช้งาน (Role) <span className="text-red-500">*</span>
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {[
+              {([
                 { key: 'BRANCH', label: 'BRANCH', desc: 'เจ้าหน้าที่สาขา', icon: MapPin },
                 { key: 'ADMIN', label: 'ADMIN', desc: 'ผู้ดูแลระดับบริษัท', icon: Building2 },
                 { key: 'SUPPLIER', label: 'SUPPLIER', desc: 'คู่ค้าบริการ', icon: Truck },
                 { key: 'MASTER', label: 'MASTER', desc: 'ผู้ดูแลระบบสูงสุด', icon: Shield },
-              ].map(r => {
+              ] as const).map(r => {
                 const isSelected = formData.role === r.key;
                 const Icon = r.icon;
                 return (
                   <button
                     key={r.key}
                     type="button"
-                    onClick={() => setFormData(prev => ({ ...prev, role: r.key as any }))}
+                    onClick={() => setFormData(prev => ({ ...prev, role: r.key }))}
                     className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-emerald-50/60 border-emerald-500 ring-1 ring-emerald-500 text-emerald-950'
@@ -491,7 +452,7 @@ export function UserFormModal({
             </button>
             <button
               type="submit"
-              disabled={formSubmitting}
+              disabled={formSubmitting || (!editingUser && !passwordEvaluation.valid)}
               className="flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-bold text-white shadow-sm hover:shadow transition-all cursor-pointer disabled:opacity-50"
               style={{ backgroundColor: theme.primary }}
             >
@@ -502,6 +463,21 @@ export function UserFormModal({
         </form>
       </div>
     </div>
+  );
+}
+
+export function UserFormModal(props: UserFormModalProps) {
+  if (!props.isOpen && !props.editingUser) return null;
+  return (
+    <UserFormModalBody
+      key={props.editingUser?.id || 'create-new-user'}
+      editingUser={props.editingUser}
+      companies={props.companies}
+      suppliers={props.suppliers}
+      onClose={props.onClose}
+      onSuccess={props.onSuccess}
+      showToast={props.showToast}
+    />
   );
 }
 

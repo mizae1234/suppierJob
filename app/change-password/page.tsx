@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { KeyRound, Eye, EyeOff, Truck, Sparkles, Check, LogOut, ShieldCheck } from 'lucide-react';
+import { KeyRound, Eye, EyeOff, Truck, Sparkles, LogOut, ShieldCheck } from 'lucide-react';
+import { evaluatePasswordPolicy } from '@/lib/password-policy';
+import { PasswordStrengthChecklist } from '@/components/ui/PasswordStrengthChecklist';
 
 export default function ChangePasswordPage() {
   const { user, setUser, logout, isLoading } = useAuth();
@@ -13,12 +15,28 @@ export default function ChangePasswordPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const rules = [
-    { ok: newPassword.length >= 8, label: 'อย่างน้อย 8 ตัวอักษร' },
-    { ok: /[A-Za-z]/.test(newPassword) && /\d/.test(newPassword), label: 'มีทั้งตัวอักษรและตัวเลข' },
-    { ok: !!newPassword && newPassword === confirmPassword, label: 'ยืนยันรหัสผ่านตรงกัน' },
-  ];
-  const canSubmit = rules.every(r => r.ok) && !!currentPassword && !submitting;
+  const passwordEvaluation = useMemo(
+    () => evaluatePasswordPolicy(newPassword, { username: user?.username }),
+    [newPassword, user?.username]
+  );
+
+  const isDifferentFromCurrent = !currentPassword || !newPassword || newPassword !== currentPassword;
+  const isConfirmMatch = Boolean(newPassword) && newPassword === confirmPassword;
+
+  const extraChecks = useMemo(
+    () => [
+      { id: 'different', label: 'ไม่ซ้ำกับรหัสผ่านปัจจุบัน', ok: Boolean(newPassword) && isDifferentFromCurrent },
+      { id: 'confirm', label: 'ยืนยันรหัสผ่านตรงกัน', ok: isConfirmMatch },
+    ],
+    [newPassword, isDifferentFromCurrent, isConfirmMatch]
+  );
+
+  const canSubmit =
+    passwordEvaluation.valid &&
+    isDifferentFromCurrent &&
+    isConfirmMatch &&
+    Boolean(currentPassword) &&
+    !submitting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,16 +130,10 @@ export default function ChangePasswordPage() {
               value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} className={inputClass} />
           </div>
 
-          <ul className="space-y-1.5">
-            {rules.map(r => (
-              <li key={r.label} className={`flex items-center gap-2 text-xs transition-colors ${r.ok ? 'text-emerald-600' : 'text-gray-400'}`}>
-                <span className={`w-4 h-4 rounded-full flex items-center justify-center transition-all ${r.ok ? 'bg-emerald-500 scale-100' : 'bg-gray-200 scale-90'}`}>
-                  <Check className="w-3 h-3 text-white" />
-                </span>
-                {r.label}
-              </li>
-            ))}
-          </ul>
+          <PasswordStrengthChecklist
+            evaluation={passwordEvaluation}
+            extraChecks={extraChecks}
+          />
 
           {error && <p className="text-sm text-red-600 bg-red-50 rounded-xl px-3 py-2">{error}</p>}
 

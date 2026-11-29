@@ -19,11 +19,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const body = await request.json();
     const { newPassword } = body;
 
-    const passwordError = validatePasswordStrength(newPassword);
-    if (passwordError) {
-      return NextResponse.json({ error: passwordError }, { status: 400 });
-    }
-
     const existingUser = await prisma.user.findUnique({
       where: { id },
       select: { id: true, username: true, displayName: true, role: true },
@@ -31,6 +26,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (!existingUser) {
       return NextResponse.json({ error: 'ไม่พบผู้ใช้งานนี้ในระบบ' }, { status: 404 });
+    }
+
+    const passwordError = validatePasswordStrength(newPassword, { username: existingUser.username });
+    if (passwordError) {
+      return NextResponse.json({ error: passwordError }, { status: 400 });
     }
 
     const hashedPassword = await hashPassword(newPassword);

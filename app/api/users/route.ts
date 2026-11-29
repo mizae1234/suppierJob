@@ -141,7 +141,7 @@ export async function POST(request: NextRequest) {
     // 1. Validation
     const cleanUsername = username.toLowerCase();
 
-    const passwordError = validatePasswordStrength(password);
+    const passwordError = validatePasswordStrength(password, { username: cleanUsername });
     if (passwordError) {
       return NextResponse.json({ error: passwordError }, { status: 400 });
     }
