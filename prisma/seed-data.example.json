@@ -1,0 +1,130 @@
+{
+  "companies": [
+    {
+      "code": "COMP-A",
+      "name": "Example Company A Co., Ltd.",
+      "taxId": "0000000000001",
+      "address": "123 Example Road, Bangkok 10110"
+    },
+    {
+      "code": "COMP-B",
+      "name": "Example Company B Co., Ltd.",
+      "taxId": "0000000000002",
+      "address": "456 Demo Avenue, Bangkok 10310"
+    }
+  ],
+  "branches": [
+    {
+      "companyCode": "COMP-A",
+      "code": "BR-HQ",
+      "name": "สาขาสำนักงานใหญ่ (ตัวอย่าง)",
+      "address": "123 ถนนตัวอย่าง กรุงเทพฯ",
+      "phone": "02-000-0001",
+      "latitude": 13.7563,
+      "longitude": 100.5018
+    },
+    {
+      "companyCode": "COMP-A",
+      "code": "BR-01",
+      "name": "สาขาตัวอย่าง 1",
+      "address": "100 ถนนสาขา 1 กรุงเทพฯ",
+      "latitude": 13.765,
+      "longitude": 100.538
+    },
+    {
+      "companyCode": "COMP-B",
+      "code": "BR-02",
+      "name": "สาขาตัวอย่าง 2",
+      "address": "200 ถนนสาขา 2 กรุงเทพฯ",
+      "latitude": 13.745,
+      "longitude": 100.56
+    }
+  ],
+  "suppliers": [
+    {
+      "code": "SP-DEMO-WASH",
+      "name": "Demo Car Wash Service Co., Ltd.",
+      "taxId": "0000000000101",
+      "phone": "080-000-0001",
+      "email": "wash@example.com",
+      "address": "Example Wash Address",
+      "services": "CAR_WASH",
+      "bankName": "Demo Bank",
+      "bankAccount": "000-0-00000-1",
+      "vatType": "NO_VAT",
+      "vatRate": 0,
+      "showroomLabel": "สาขาตัวอย่าง 1"
+    },
+    {
+      "code": "SP-DEMO-SLIDE",
+      "name": "Demo Slide Logistics Co., Ltd.",
+      "taxId": "0000000000102",
+      "phone": "080-000-0002",
+      "email": "slide@example.com",
+      "address": "Example Slide Address",
+      "services": "VEHICLE_SLIDE",
+      "bankName": "Demo Bank",
+      "bankAccount": "000-0-00000-2",
+      "vatType": "NO_VAT",
+      "vatRate": 0,
+      "showroomLabel": "ทุกสาขา"
+    }
+  ],
+  "vehicles": [
+    {
+      "vin": "DEMO0000000000001",
+      "model": "Demo EV SUV",
+      "color": "White",
+      "companyCode": "COMP-A",
+      "branchCode": "BR-01",
+      "vehicleType": "SUV",
+      "licensePlate": "กข-1001",
+      "mileage": 100
+    },
+    {
+      "vin": "DEMO0000000000002",
+      "model": "Demo EV Sedan",
+      "color": "Black",
+      "companyCode": "COMP-B",
+      "branchCode": "BR-02",
+      "vehicleType": "Sedan",
+      "licensePlate": "กข-1002",
+      "mileage": 250
+    }
+  ],
+  "users": [
+    {
+      "username": "master",
+      "displayName": "System Administrator (Master)",
+      "firstName": "System",
+      "lastName": "Master",
+      "position": "System Admin",
+      "role": "MASTER"
+    },
+    {
+      "username": "admin-demo",
+      "displayName": "Company Admin (Demo)",
+      "firstName": "Demo",
+      "lastName": "Admin",
+      "position": "Manager",
+      "role": "ADMIN",
+      "companyCode": "COMP-A"
+    },
+    {
+      "username": "branch-demo",
+      "displayName": "Branch Staff (Demo)",
+      "firstName": "Demo",
+      "lastName": "Staff",
+      "position": "Branch Officer",
+      "role": "BRANCH",
+      "companyCode": "COMP-A",
+      "branchCode": "BR-01"
+    },
+    {
+      "username": "supplier-demo",
+      "displayName": "Demo Wash Supplier",
+      "role": "SUPPLIER",
+      "supplierCode": "SP-DEMO-WASH"
+    }
+  ]
+}

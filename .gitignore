@@ -48,3 +48,7 @@ skill_code.md
 
 # private uploads (local fallback)
 /storage
+
+# private local seed data (contains real branch/company/supplier info)
+prisma/*.local.json
+prisma/*.local.ts

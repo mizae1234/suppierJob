@@ -1,37 +1,57 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
-import { BRANCH_DEFAULT_LOCATIONS } from '../lib/vehicle-slide-rates';
+
+/**
+ * อัปเดตพิกัด GPS และที่อยู่สาขาจากไฟล์ส่วนตัว `prisma/seed-data.local.json`
+ * (ไม่เก็บรายชื่อ/พิกัดสาขาจริงไว้ในซอร์สโค้ดที่ขึ้น Git)
+ */
 
 const prisma = new PrismaClient();
 
+interface LocalBranch {
+  code: string;
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
 async function main() {
-  console.log('📍 Seeding GPS coordinates and official addresses for all branches...\n');
-
-  for (const [code, loc] of Object.entries(BRANCH_DEFAULT_LOCATIONS)) {
-    const branch = await prisma.branch.findFirst({
-      where: { code },
-    });
-
-    if (branch) {
-      await prisma.branch.update({
-        where: { id: branch.id },
-        data: {
-          latitude: loc.lat,
-          longitude: loc.lng,
-          address: loc.address,
-        },
-      });
-      console.log(`  ✅ [${code}] ${branch.name} updated: (${loc.lat}, ${loc.lng})`);
-    } else {
-      console.warn(`  ⚠️ Branch ${code} not found in DB`);
-    }
+  const localPath = path.join(__dirname, 'seed-data.local.json');
+  if (!fs.existsSync(localPath)) {
+    console.log('prisma/seed-data.local.json not found — skipping branch location seed.');
+    return;
   }
 
-  console.log('\n✨ All branch coordinates seeded successfully!');
+  const parsed = JSON.parse(fs.readFileSync(localPath, 'utf8')) as {
+    branches?: LocalBranch[];
+  };
+  const branches = Array.isArray(parsed.branches) ? parsed.branches : [];
+
+  console.log(`Updating GPS coordinates for ${branches.length} branches from prisma/seed-data.local.json...`);
+
+  for (const loc of branches) {
+    if (typeof loc.latitude !== 'number' || typeof loc.longitude !== 'number') continue;
+    const branch = await prisma.branch.findFirst({ where: { code: loc.code } });
+    if (!branch) {
+      console.warn(`  Branch ${loc.code} not found in DB — skipped`);
+      continue;
+    }
+    await prisma.branch.update({
+      where: { id: branch.id },
+      data: {
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        ...(loc.address ? { address: loc.address } : {}),
+      },
+    });
+    console.log(`  Updated ${loc.code}`);
+  }
 }
 
 main()
   .catch((e) => {
-    console.error('❌ Error seeding branch locations:', e);
+    console.error('Error seeding branch locations:', e);
     process.exit(1);
   })
   .finally(async () => {

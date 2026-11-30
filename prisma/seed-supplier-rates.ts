@@ -1,23 +1,49 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { SUPPLIER_WASH_RATES } from '../lib/car-wash-rates';
 
+/**
+ * Seed เรตราคาล้างรถ (จาก lib/car-wash-rates.ts) และข้อมูลคู่ค้ารถสไลด์
+ * ข้อมูลคู่ค้ารถสไลด์ที่เป็นความลับ (ชื่อ, เบอร์โทร, ที่อยู่) อ่านจากไฟล์ส่วนตัว `prisma/seed-data.local.json`
+ * ซึ่งไม่อยู่ใน Git
+ */
+
 const prisma = new PrismaClient();
 
+interface LocalSlideSupplier {
+  code: string;
+  name: string;
+  showroomLabel?: string;
+  phone?: string;
+  address?: string;
+  vatType?: string;
+  vatRate?: number;
+}
+
+function loadLocalSlideSuppliers(): LocalSlideSupplier[] {
+  const localPath = path.join(__dirname, 'seed-data.local.json');
+  if (!fs.existsSync(localPath)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(localPath, 'utf8')) as {
+      slideSuppliers?: LocalSlideSupplier[];
+    };
+    return Array.isArray(parsed.slideSuppliers) ? parsed.slideSuppliers : [];
+  } catch {
+    return [];
+  }
+}
+
 async function main() {
-  console.log('🚀 Seeding Supplier Car Wash Rate Cards into Database...\n');
+  console.log('Seeding supplier car wash rate cards...\n');
 
   for (const [code, config] of Object.entries(SUPPLIER_WASH_RATES)) {
-    // 1. Find or update supplier
-    const supplier = await prisma.supplier.findUnique({
-      where: { code },
-    });
-
+    const supplier = await prisma.supplier.findUnique({ where: { code } });
     if (!supplier) {
-      console.warn(`⚠️ Supplier ${code} not found in database. Skipping.`);
+      console.warn(`  Supplier ${code} not found in database. Skipping.`);
       continue;
     }
 
-    // Update tax info and showroom label
     await prisma.supplier.update({
       where: { id: supplier.id },
       data: {
@@ -27,11 +53,8 @@ async function main() {
       },
     });
 
-    console.log(`🏢 [${code}] ${config.name} (VAT: ${config.vatType}, Showrooms: ${config.showroomLabel})`);
-
-    // 2. Upsert each rate item
     for (const svc of config.services) {
-      const item = await prisma.supplierRateItem.upsert({
+      await prisma.supplierRateItem.upsert({
         where: {
           supplierId_serviceCode: {
             supplierId: supplier.id,
@@ -55,82 +78,45 @@ async function main() {
           isActive: true,
         },
       });
-
-      const priceDisplay = svc.priceType === 'RANGE' ? `฿${svc.minPrice} - ฿${svc.maxPrice}` : `฿${svc.price}`;
-      console.log(`   └─ ✅ Service: ${svc.serviceCode} | Type: ${svc.priceType} | Price: ${priceDisplay}`);
     }
+    console.log(`  Updated ${code} (${config.services.length} rate items)`);
   }
 
-  console.log('\n✨ All car wash supplier rate card items seeded successfully into DB!');
+  const slideSuppliersData = loadLocalSlideSuppliers();
+  if (slideSuppliersData.length === 0) {
+    console.log('\nNo slideSuppliers found in prisma/seed-data.local.json — skipping slide suppliers.');
+    return;
+  }
 
-  console.log('\n🚚 Seeding Slide Supplier Details & Showroom Labels...');
-  const slideSuppliersData = [
-    {
-      code: 'SP-SLIDE01',
-      name: 'เอ สไลด์ออน (อุบลราชธานี)',
-      showroomLabel: 'อุบลราชธานี',
-      phone: '066-052-5522',
-      address: '104/1 ถ. สมเด็จ อ. เมือง จ. อุบลราชธานี 34000',
-      vatType: 'NO_VAT',
-      vatRate: 0,
-    },
-    {
-      code: 'SP-SLIDE02',
-      name: 'ตรีเพชร คุ้มยิ้ม สไลด์คาร์ (อยุธยา)',
-      showroomLabel: 'พระนครศรีอยุธยา',
-      phone: '083-223-2849, 092-950-0223',
-      address: '6/1 หมู่ 12 ต.อุทัย อ.อุทัย จ.พระนครศรีอยุธยา 13210',
-      vatType: 'NO_VAT',
-      vatRate: 0,
-    },
-    {
-      code: 'SP-SLIDE03',
-      name: 'PCW สไลด์คาร์ (กรุงเทพฯ)',
-      showroomLabel: 'กรุงเทพฯ, ปริมณฑล, อยุธยา',
-      phone: '',
-      address: 'กรุงเทพฯ และปริมณฑล',
-      vatType: 'NO_VAT',
-      vatRate: 0,
-    },
-  ];
-
+  console.log(`\nSeeding ${slideSuppliersData.length} slide suppliers from prisma/seed-data.local.json...`);
   for (const s of slideSuppliersData) {
-    const existing = await prisma.supplier.findUnique({ where: { code: s.code } });
-    if (existing) {
-      await prisma.supplier.update({
-        where: { id: existing.id },
-        data: {
-          showroomLabel: s.showroomLabel,
-          phone: s.phone,
-          address: s.address,
-          vatType: s.vatType,
-          vatRate: s.vatRate,
-        },
-      });
-      console.log(`  ✅ [${s.code}] ${s.name} updated with showroomLabel: "${s.showroomLabel}"`);
-    } else {
-      await prisma.supplier.create({
-        data: {
-          code: s.code,
-          name: s.name,
-          services: 'VEHICLE_SLIDE',
-          showroomLabel: s.showroomLabel,
-          phone: s.phone,
-          address: s.address,
-          vatType: s.vatType,
-          vatRate: s.vatRate,
-        },
-      });
-      console.log(`  ✅ [${s.code}] ${s.name} created with showroomLabel: "${s.showroomLabel}"`);
-    }
+    await prisma.supplier.upsert({
+      where: { code: s.code },
+      update: {
+        showroomLabel: s.showroomLabel ?? null,
+        phone: s.phone ?? null,
+        address: s.address ?? null,
+        vatType: s.vatType ?? 'NO_VAT',
+        vatRate: s.vatRate ?? 0,
+      },
+      create: {
+        code: s.code,
+        name: s.name,
+        services: 'VEHICLE_SLIDE',
+        showroomLabel: s.showroomLabel ?? null,
+        phone: s.phone ?? null,
+        address: s.address ?? null,
+        vatType: s.vatType ?? 'NO_VAT',
+        vatRate: s.vatRate ?? 0,
+      },
+    });
+    console.log(`  Upserted slide supplier: ${s.code}`);
   }
-
-  console.log('\n✨ All supplier rates and slide suppliers updated successfully!');
 }
 
 main()
   .catch((e) => {
-    console.error('❌ Error seeding supplier rates:', e);
+    console.error('Error seeding supplier rates:', e);
     process.exit(1);
   })
   .finally(async () => {

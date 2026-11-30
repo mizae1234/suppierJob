@@ -2,42 +2,46 @@ import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
-const DEFAULT_PASSWORD = 'Supplier@1234';
+const BCRYPT_ROUNDS = 12;
 
 async function main() {
-  console.log('🔄 กำลังรีเซ็ตรหัสผ่านของ Supplier ทั้งหมด...\n');
+  const targetPassword = process.env.SUPPLIER_DEFAULT_PASSWORD?.trim();
+  if (!targetPassword) {
+    console.error(
+      'กรุณาระบุรหัสผ่านผ่านตัวแปรสภาพแวดล้อม SUPPLIER_DEFAULT_PASSWORD เช่น:\n' +
+        '  SUPPLIER_DEFAULT_PASSWORD="YourStrongPassword!1" npx tsx scripts/reset-supplier-passwords.ts'
+    );
+    process.exit(1);
+  }
 
-  const hashedPassword = await bcrypt.hash(DEFAULT_PASSWORD, 10);
+  const hashedPassword = await bcrypt.hash(targetPassword, BCRYPT_ROUNDS);
 
-  // ดึงรายชื่อ Supplier ทั้งหมด
   const suppliers = await prisma.user.findMany({
     where: { role: 'SUPPLIER' },
     include: { supplier: true },
     orderBy: { username: 'asc' },
   });
 
-  console.log(`พบผู้ใช้งาน Supplier ทั้งหมด ${suppliers.length} บัญชี\n`);
+  console.log(`Updating passwords for ${suppliers.length} supplier accounts...`);
 
   for (const user of suppliers) {
     await prisma.user.update({
       where: { id: user.id },
       data: {
         password: hashedPassword,
-        mustChangePassword: false, // ไม่บังคับเปลี่ยนรหัสผ่าน เพื่อให้ใช้รหัสกลางได้ตลอด
+        mustChangePassword: false,
         isActive: true,
       },
     });
-
-    console.log(`✅ [${user.supplier?.code || 'N/A'}] ${user.username.padEnd(20)} -> รหัสผ่าน: ${DEFAULT_PASSWORD} (${user.displayName})`);
+    console.log(`  Updated [${user.supplier?.code || 'N/A'}] ${user.username}`);
   }
 
-  console.log('\n🎉 รีเซ็ตรหัสผ่าน Supplier ทุกบัญชีสำเร็จเรียบร้อยแล้ว!');
-  console.log(`🔑 รหัสผ่านกลางของทุกบัญชีคือ: ${DEFAULT_PASSWORD}`);
+  console.log('Done.');
 }
 
 main()
   .catch((e) => {
-    console.error('❌ เกิดข้อผิดพลาด:', e);
+    console.error('Error resetting supplier passwords:', e);
     process.exit(1);
   })
   .finally(async () => {
