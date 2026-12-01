@@ -5,10 +5,8 @@ import {
   AlertCircle,
   AlertTriangle,
   Building2,
-  Car,
   Check,
   CheckCircle2,
-  ChevronDown,
   FileText,
   Hash,
   Info,
@@ -68,24 +66,6 @@ export interface AddSoldVehicleModalProps {
   onAddVehicle: (data: SoldVehicleInput) => void;
 }
 
-const FALLBACK_MODELS = [
-  'AION Y Plus',
-  'AION UT',
-  'AION ES',
-  'AION V',
-  'HYPTEC HT',
-  'HYPTEC SSR',
-  'GAC M8 PHEV',
-];
-
-const IGNORED_MODEL_NAMES = new Set([
-  '',
-  '-',
-  'ไม่ระบุ',
-  'รถลูกค้า Service',
-  'รถใหม่ (ขายแล้ว)',
-]);
-
 type LookupUiState =
   | { kind: 'IDLE' }
   | { kind: 'LOADING' }
@@ -120,26 +100,9 @@ function AddSoldVehicleModalBody({
 
   const [vin, setVin] = useState(initialLooksLikeVin ? initialTrimmed.toUpperCase() : '');
   const [siNumber, setSiNumber] = useState('');
-  const [model, setModel] = useState('');
-  const [color, setColor] = useState('');
-  const [licensePlate, setLicensePlate] = useState('');
-  const [showDetails, setShowDetails] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [lookupState, setLookupState] = useState<LookupUiState>({ kind: 'IDLE' });
   const [manualOverrideEnabled, setManualOverrideEnabled] = useState(false);
-
-  // ดึงรายชื่อรุ่นรถจริงทั้งหมดที่มีในระบบแบบไม่ซ้ำ (หากยังไม่มีข้อมูลในสต็อกใช้รายการมาตรฐานแทน)
-  const availableModels = useMemo(() => {
-    const byKey = new Map<string, string>();
-    for (const v of vehicles) {
-      const clean = (v.model || '').trim();
-      if (!clean || IGNORED_MODEL_NAMES.has(clean)) continue;
-      const key = clean.toUpperCase();
-      if (!byKey.has(key)) byKey.set(key, clean);
-    }
-    const list = Array.from(byKey.values()).sort((a, b) => a.localeCompare(b));
-    return list.length > 0 ? list : FALLBACK_MODELS;
-  }, [vehicles]);
 
   // เทียบ VIN แบบเงียบๆ กับข้อมูลในระบบ เพื่อดึงรุ่น/สี/สาขาเจ้าของรถ (d365SiteId) อัตโนมัติหากมีประวัติเดิม
   const matchedVehicle = useMemo(() => {
@@ -163,8 +126,6 @@ function AddSoldVehicleModalBody({
 
   const applySelectedInvoice = (inv: D365SalesInvoiceClientRecord) => {
     setSiNumber(inv.invoiceId);
-    if (inv.model) setModel(inv.model);
-    if (inv.color) setColor(inv.color);
     setErrorMsg('');
   };
 
@@ -290,9 +251,9 @@ function AddSoldVehicleModalBody({
     onAddVehicle({
       vin: cleanVin,
       siNumber: cleanSi,
-      model: model.trim() || activeD365Invoice?.model || matchedVehicle?.model || 'รถใหม่ (ขายแล้ว)',
-      color: color.trim() || activeD365Invoice?.color || matchedVehicle?.color || 'ไม่ระบุสี',
-      licensePlate: licensePlate.trim() || matchedVehicle?.licensePlate || undefined,
+      model: activeD365Invoice?.model || matchedVehicle?.model || 'รถใหม่ (ขายแล้ว)',
+      color: activeD365Invoice?.color || matchedVehicle?.color || 'ไม่ระบุสี',
+      licensePlate: matchedVehicle?.licensePlate || undefined,
       existingVehicle: matchedVehicle,
       d365SiteId: activeD365Invoice?.company || matchedVehicle?.d365SiteId || undefined,
       d365WarehouseId: activeD365Invoice?.warehouseId || matchedVehicle?.d365WarehouseId || undefined,
@@ -622,76 +583,6 @@ function AddSoldVehicleModalBody({
                   พบประวัติรถในระบบ: <strong>{matchedVehicle.model}</strong>
                   {matchedVehicle.color ? ` · ${matchedVehicle.color}` : ''}
                 </span>
-              </div>
-            )}
-          </div>
-
-          {/* 3. Optional Vehicle Details (Collapsible) */}
-          <div className="border border-gray-200/90 rounded-xl overflow-hidden bg-gray-50/50">
-            <button
-              type="button"
-              onClick={() => setShowDetails((prev) => !prev)}
-              className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-gray-600 hover:text-gray-900 hover:bg-gray-100/60 transition-colors cursor-pointer"
-            >
-              <span className="flex items-center gap-2">
-                <Car className="w-3.5 h-3.5 text-gray-400" />
-                <span>
-                  ข้อมูลรถเพิ่มเติม (รุ่น / สี / ทะเบียน)
-                  {model ? ` · ${model}` : ''}
-                </span>
-              </span>
-              <ChevronDown
-                className={`w-4 h-4 text-gray-400 transition-transform ${showDetails ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {showDetails && (
-              <div className="px-3.5 pb-3.5 pt-2 border-t border-gray-200/80 bg-white flex flex-col gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                    รุ่นรถ (Model)
-                  </label>
-                  <input
-                    type="text"
-                    list="sold-vehicle-models"
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    placeholder="เช่น GAC M8 PHEV, AION V"
-                    className="w-full h-9 px-3 rounded-lg border border-gray-200 text-xs text-gray-900 focus:outline-none focus:border-[#0f5238]"
-                  />
-                  <datalist id="sold-vehicle-models">
-                    {availableModels.map((m) => (
-                      <option key={m} value={m} />
-                    ))}
-                  </datalist>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                      สีรถ (Color)
-                    </label>
-                    <input
-                      type="text"
-                      value={color}
-                      onChange={(e) => setColor(e.target.value)}
-                      placeholder="เช่น Onyx Black"
-                      className="w-full h-9 px-3 rounded-lg border border-gray-200 text-xs text-gray-900 focus:outline-none focus:border-[#0f5238]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                      ทะเบียนรถ (ถ้ามี)
-                    </label>
-                    <input
-                      type="text"
-                      value={licensePlate}
-                      onChange={(e) => setLicensePlate(e.target.value)}
-                      placeholder="เช่น 1กข 1234"
-                      className="w-full h-9 px-3 rounded-lg border border-gray-200 text-xs text-gray-900 focus:outline-none focus:border-[#0f5238]"
-                    />
-                  </div>
-                </div>
               </div>
             )}
           </div>
