@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   FileText,
+  Globe,
   Hash,
   Info,
   Loader2,
@@ -16,6 +17,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import CustomDropdown, { type DropdownOption } from '@/components/ui/CustomDropdown';
 import { useApp } from '@/context/AppContext';
 import { useTheme } from '@/hooks/useTheme';
 import { Vehicle } from '@/types';
@@ -75,8 +77,8 @@ type LookupUiState =
       selectedInvoiceId: string;
       message: string;
     }
-  | { kind: 'CREDIT_NOTE_ONLY'; message: string }
-  | { kind: 'NOT_FOUND'; message: string }
+  | { kind: 'CREDIT_NOTE_ONLY'; message: string; searchedAll: boolean }
+  | { kind: 'NOT_FOUND'; message: string; searchedAll: boolean }
   | { kind: 'UNAVAILABLE'; message: string };
 
 function AddSoldVehicleModalBody({
@@ -98,6 +100,33 @@ function AddSoldVehicleModalBody({
     return branches.find((b) => b.id === selectedBranchId)?.code?.trim().toUpperCase();
   }, [branches, selectedBranchId]);
 
+  const sortedBranches = useMemo(
+    () =>
+      [...branches].sort((a, b) =>
+        a.code.localeCompare(b.code, 'en', { numeric: true })
+      ),
+    [branches]
+  );
+
+  const companyOptions: DropdownOption[] = useMemo(() => {
+    const allOption: DropdownOption = {
+      value: 'ALL',
+      label: 'ทุกสาขา (ค้นหาอัตโนมัติ)',
+      sublabel: 'ค้นหาข้ามทุกบริษัทในเครือ GI / GI01–GI12',
+      icon: Globe,
+    };
+    const branchOpts: DropdownOption[] = sortedBranches.map((b) => ({
+      value: b.code.trim().toUpperCase(),
+      label: `${b.code} · ${b.name}`,
+      dot: b.code === 'GI06' || b.code.startsWith('EV7') ? '#0f5238' : '#2563eb',
+      ...(preferredCompanyCode && b.code.trim().toUpperCase() === preferredCompanyCode
+        ? { badge: 'สาขาปัจจุบัน', badgeClass: 'bg-emerald-50 text-emerald-700' }
+        : {}),
+    }));
+    return [allOption, ...branchOpts];
+  }, [sortedBranches, preferredCompanyCode]);
+
+  const [selectedCompany, setSelectedCompany] = useState<string>(preferredCompanyCode || 'ALL');
   const [vin, setVin] = useState(initialLooksLikeVin ? initialTrimmed.toUpperCase() : '');
   const [siNumber, setSiNumber] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -129,12 +158,16 @@ function AddSoldVehicleModalBody({
     setErrorMsg('');
   };
 
-  const handleLookupD365 = async () => {
+  const handleLookupD365 = async (options?: { forceSearchAll?: boolean }) => {
     const cleanVin = vin.trim().toUpperCase();
     if (cleanVin.length < 3) {
       setErrorMsg('กรุณากรอกเลขตัวถัง (VIN) อย่างน้อย 3 ตัวอักษรเพื่อค้นหาจาก D365');
       return;
     }
+
+    const searchAll = Boolean(options?.forceSearchAll) || selectedCompany === 'ALL';
+    const companyToSend =
+      selectedCompany !== 'ALL' ? selectedCompany : preferredCompanyCode;
 
     setErrorMsg('');
     setLookupState({ kind: 'LOADING' });
@@ -145,8 +178,8 @@ function AddSoldVehicleModalBody({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           vin: cleanVin,
-          company: preferredCompanyCode,
-          searchAllCompanies: true,
+          company: companyToSend,
+          searchAllCompanies: searchAll,
         }),
       });
       const data = await res.json();
@@ -164,6 +197,7 @@ function AddSoldVehicleModalBody({
         setLookupState({
           kind: 'NOT_FOUND',
           message: data?.error || 'ไม่สามารถค้นหาใบขายจาก D365 ได้',
+          searchedAll: searchAll,
         });
         return;
       }
@@ -174,6 +208,9 @@ function AddSoldVehicleModalBody({
             ? data.allInvoices
             : [data.invoice];
         const primary = data.invoice as D365SalesInvoiceClientRecord;
+        if (primary.company) {
+          setSelectedCompany(primary.company.trim().toUpperCase());
+        }
         setLookupState({
           kind: 'FOUND',
           invoices: list,
@@ -190,6 +227,7 @@ function AddSoldVehicleModalBody({
         setLookupState({
           kind: 'CREDIT_NOTE_ONLY',
           message: data.message || 'พบเฉพาะใบลดหนี้ (Credit Note) — ไม่ใช่ใบขายที่มีผล',
+          searchedAll: searchAll,
         });
         return;
       }
@@ -197,13 +235,28 @@ function AddSoldVehicleModalBody({
       setSiNumber('');
       setLookupState({
         kind: 'NOT_FOUND',
-        message: data.message || `ไม่พบใบขายใน D365 สำหรับเลขตัวถัง ${cleanVin}`,
+        message:
+          !searchAll && companyToSend
+            ? `ไม่พบใบขายในบริษัท ${companyToSend} สำหรับเลขตัวถัง ${cleanVin}`
+            : data.message || `ไม่พบใบขายใน D365 สำหรับเลขตัวถัง ${cleanVin}`,
+        searchedAll: searchAll,
       });
     } catch {
       setLookupState({
         kind: 'UNAVAILABLE',
         message: 'เชื่อมต่อเซิร์ฟเวอร์เพื่อตรวจสอบ D365 ไม่สำเร็จ — สามารถกรอกเลข SI สำรองได้',
       });
+    }
+  };
+
+  const handleCompanyChange = (nextCompany: string) => {
+    setSelectedCompany(nextCompany);
+    setErrorMsg('');
+    if (lookupState.kind !== 'IDLE') {
+      setLookupState({ kind: 'IDLE' });
+      if (!isManualAllowed) {
+        setSiNumber('');
+      }
     }
   };
 
@@ -255,7 +308,10 @@ function AddSoldVehicleModalBody({
       color: activeD365Invoice?.color || matchedVehicle?.color || 'ไม่ระบุสี',
       licensePlate: matchedVehicle?.licensePlate || undefined,
       existingVehicle: matchedVehicle,
-      d365SiteId: activeD365Invoice?.company || matchedVehicle?.d365SiteId || undefined,
+      d365SiteId:
+        activeD365Invoice?.company ||
+        matchedVehicle?.d365SiteId ||
+        (selectedCompany !== 'ALL' ? selectedCompany : undefined),
       d365WarehouseId: activeD365Invoice?.warehouseId || matchedVehicle?.d365WarehouseId || undefined,
       d365ItemId: activeD365Invoice?.itemId || matchedVehicle?.d365ItemId || undefined,
       salesId: activeD365Invoice?.salesId || undefined,
@@ -323,11 +379,33 @@ function AddSoldVehicleModalBody({
             </div>
           )}
 
-          {/* 1. VIN + D365 Lookup */}
+          {/* 1. Company / Branch Selector (D365 Company) */}
           <div>
             <label className="text-xs font-bold text-gray-800 mb-1.5 flex items-center justify-between">
               <span className="flex items-center gap-1">
-                <span>1. เลขตัวถัง (VIN / SerialId)</span>
+                <span>1. บริษัท / สาขาที่ออกใบขาย (Company)</span>
+                <span className="text-red-500">*</span>
+              </span>
+              <span className="text-[10px] font-semibold text-gray-500">
+                {selectedCompany === 'ALL' ? 'ค้นหาข้ามทุกบริษัท' : `ค้นหาตรง ${selectedCompany}`}
+              </span>
+            </label>
+            <CustomDropdown
+              value={selectedCompany}
+              onChange={handleCompanyChange}
+              options={companyOptions}
+              icon={Building2}
+              dropdownWidth="w-full"
+              placeholder="เลือกบริษัท / สาขา"
+              buttonClassName="bg-white font-semibold"
+            />
+          </div>
+
+          {/* 2. VIN + D365 Lookup */}
+          <div>
+            <label className="text-xs font-bold text-gray-800 mb-1.5 flex items-center justify-between">
+              <span className="flex items-center gap-1">
+                <span>2. เลขตัวถัง (VIN / SerialId)</span>
                 <span className="text-red-500">*</span>
               </span>
               {vin.trim().length > 0 && (
@@ -476,9 +554,19 @@ function AddSoldVehicleModalBody({
           {lookupState.kind === 'CREDIT_NOTE_ONLY' && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-              <div className="space-y-1">
+              <div className="space-y-1.5 flex-1">
                 <p className="font-bold">ใบขายถูกยกเลิก / เป็นใบลดหนี้ (Credit Note)</p>
                 <p className="text-[11px] leading-relaxed">{lookupState.message}</p>
+                {!lookupState.searchedAll && (
+                  <button
+                    type="button"
+                    onClick={() => void handleLookupD365({ forceSearchAll: true })}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-red-100/70 border border-red-300 text-[11px] font-bold text-red-800 transition-colors cursor-pointer"
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    <span>ลองค้นหาข้ามทุกสาขา (GI, GI01–GI12)</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -486,10 +574,20 @@ function AddSoldVehicleModalBody({
           {lookupState.kind === 'NOT_FOUND' && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div className="space-y-1 flex-1">
+              <div className="space-y-1.5 flex-1">
                 <p className="font-bold">ไม่พบข้อมูลใบขายใน D365</p>
                 <p className="text-[11px] leading-relaxed">{lookupState.message}</p>
-                {!canAdminOverride && (
+                {!lookupState.searchedAll && (
+                  <button
+                    type="button"
+                    onClick={() => void handleLookupD365({ forceSearchAll: true })}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100/70 border border-amber-300 text-[11px] font-bold text-amber-900 transition-colors cursor-pointer"
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    <span>ลองค้นหาข้ามทุกสาขา (GI, GI01–GI12)</span>
+                  </button>
+                )}
+                {!canAdminOverride && lookupState.searchedAll && (
                   <p className="text-[11px] font-semibold text-amber-800">
                     กรุณาตรวจสอบเลขตัวถังอีกครั้ง หรือติดต่อ Admin / Master หากต้องคีย์เลข SI เอง
                   </p>
@@ -528,11 +626,11 @@ function AddSoldVehicleModalBody({
             </div>
           )}
 
-          {/* 2. Sales Invoice (SI No.) */}
+          {/* 3. Sales Invoice (SI No.) */}
           <div>
             <label className="text-xs font-bold text-gray-800 mb-1.5 flex items-center justify-between">
               <span className="flex items-center gap-1">
-                <span>2. เลขที่ใบขาย (SI No.)</span>
+                <span>3. เลขที่ใบขาย (SI No.)</span>
                 <span className="text-red-500">*</span>
               </span>
               {isVerifiedFromD365 ? (
