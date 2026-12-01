@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
-import type { Branch } from '@/types';
+import type { Branch, Supplier } from '@/types';
 import { haversineDistance } from '@/lib/job-utils';
-import { getRecommendedSlideSupplier, getBranchDefaultCoords } from '@/lib/vehicle-slide-rates';
+import { getRecommendedSlideSupplier } from '@/lib/vehicle-slide-rates';
 import type {
   CustomDestPoint,
   CustomOriginPoint,
@@ -14,16 +14,16 @@ import type {
 
 interface UseSlideRouteParams {
   branches: Branch[];
+  slideSuppliers: Supplier[];
   originBranchObj?: Branch;
-  selectedOriginBranchId: string;
   refreshData: () => Promise<void>;
   showToast: (message: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
 export function useSlideRoute({
   branches,
+  slideSuppliers,
   originBranchObj,
-  selectedOriginBranchId,
   refreshData,
   showToast,
 }: UseSlideRouteParams) {
@@ -53,12 +53,11 @@ export function useSlideRoute({
   // Smart route supplier recommendation (used as recommendation hints, not auto-selected)
   const supplierRecommendation = useMemo(() => {
     return getRecommendedSlideSupplier(
-      originBranchObj?.code,
-      originBranchObj?.name,
-      destMode === 'branch' ? destBranch?.code : null,
-      destMode === 'branch' ? destBranch?.name : null
+      originBranchObj?.zoneCode,
+      destMode === 'branch' ? destBranch?.zoneCode : null,
+      slideSuppliers
     );
-  }, [originBranchObj?.code, originBranchObj?.name, destBranch?.code, destBranch?.name, destMode]);
+  }, [originBranchObj?.zoneCode, destBranch?.zoneCode, destMode, slideSuppliers]);
 
   // Effective pickup / drop-off coordinates (custom pin overrides branch location)
   const originPoint = useMemo<RoutePoint | null>(() => {
@@ -76,16 +75,8 @@ export function useSlideRoute({
         name: originBranchObj.name,
       };
     }
-    const fallback = getBranchDefaultCoords(originBranchObj?.code || originBranchObj?.name || selectedOriginBranchId);
-    if (fallback) {
-      return {
-        lat: fallback.lat,
-        lng: fallback.lng,
-        name: originBranchObj?.name || selectedOriginBranchId,
-      };
-    }
     return null;
-  }, [originMode, customOrigin, originBranchObj, selectedOriginBranchId]);
+  }, [originMode, customOrigin, originBranchObj]);
 
   const destPoint = useMemo<RoutePoint | null>(() => {
     if (destMode === 'custom') {
@@ -100,12 +91,8 @@ export function useSlideRoute({
     if (destBranch?.latitude && destBranch?.longitude) {
       return { lat: destBranch.latitude, lng: destBranch.longitude, name: destBranch.name };
     }
-    const fallback = getBranchDefaultCoords(destBranch?.code || destBranch?.name || destBranchId);
-    if (fallback) {
-      return { lat: fallback.lat, lng: fallback.lng, name: destBranch?.name || destBranchId };
-    }
     return null;
-  }, [destMode, customDest, destBranch, destBranchId]);
+  }, [destMode, customDest, destBranch]);
 
   const routeCoordKey =
     originPoint && destPoint

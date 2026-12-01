@@ -1,6 +1,5 @@
 import { prisma } from '@/lib/prisma';
 import { d365FetchAll, isD365Configured } from './client';
-import { getD365WarehouseForBranch } from './warehouses';
 
 export interface RawD365Warehouse {
   WarehouseId?: string | null;
@@ -104,12 +103,17 @@ export async function syncD365Warehouses(options?: {
   }
 
   const branches = await prisma.branch.findMany({
-    select: { id: true, code: true },
+    select: { id: true, code: true, defaultWarehouseId: true },
     orderBy: { code: 'asc' },
   });
   const branchIdByCode = new Map<string, string>();
+  const defaultWarehouseByCode = new Map<string, string>();
   for (const b of branches) {
-    branchIdByCode.set(b.code.trim().toUpperCase(), b.id);
+    const code = b.code.trim().toUpperCase();
+    branchIdByCode.set(code, b.id);
+    if (b.defaultWarehouseId?.trim()) {
+      defaultWarehouseByCode.set(code, b.defaultWarehouseId.trim());
+    }
   }
 
   const requestedCompany = options?.company?.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') || '';
@@ -188,13 +192,15 @@ export async function syncD365Warehouses(options?: {
     summary.companiesSynced.push(companyCode);
 
     const branchId = branchIdByCode.get(companyCode) ?? null;
-    const primaryWarehouseId = getD365WarehouseForBranch(companyCode);
+    const primaryWarehouseId = defaultWarehouseByCode.get(companyCode) ?? null;
     const seenWhIds = new Set<string>();
 
     for (const row of normalized) {
       seenWhIds.add(row.warehouseId);
-      const isPrimary = primaryWarehouseId === row.warehouseId;
       const existing = existingByKey.get(`${row.dataAreaId}::${row.warehouseId}`);
+      const isPrimary = primaryWarehouseId
+        ? primaryWarehouseId === row.warehouseId
+        : Boolean(existing?.isPrimary);
 
       if (!existing) {
         toCreate.push({

@@ -14,7 +14,7 @@ import { calculateWashOrderFinancials, getSupplierWashConfig } from '@/lib/car-w
 import { recordVehicleSlideLog, getSlideRouteLabels } from '@/lib/vehicle-slide-log';
 import { buildJobInclude, serializeJob } from '@/lib/job-serializer';
 import { calculateSlideJobCost } from '@/lib/vehicle-slide-rates';
-import { normalizeWarehouseId, isValidWarehouseId, getD365WarehouseForBranch } from '@/lib/d365/warehouses';
+import { normalizeWarehouseId, isValidWarehouseId } from '@/lib/d365/warehouses';
 import {
   normalizePricingMode,
   SLIDE_PRICING_MANUAL,
@@ -616,22 +616,30 @@ export async function POST(request: NextRequest) {
 
       // ราคาตามสัญญา — คำนวณซ้ำฝั่ง server (ใช้เป็นราคาจริงในโหมด AUTO และเก็บไว้เทียบในโหมด MANUAL)
       const [slideSupplier, pickupBranchRow, destBranchRow] = await Promise.all([
-        prisma.supplier.findUnique({ where: { id: supplierId }, select: { code: true, name: true } }),
-        prisma.branch.findUnique({ where: { id: pickupBranchId }, select: { code: true, name: true } }),
+        prisma.supplier.findUnique({
+          where: { id: supplierId },
+          select: { code: true, name: true, slidePricingConfig: true },
+        }),
+        prisma.branch.findUnique({
+          where: { id: pickupBranchId },
+          select: { code: true, name: true, zoneCode: true, defaultWarehouseId: true },
+        }),
         destBranchId
-          ? prisma.branch.findUnique({ where: { id: destBranchId }, select: { code: true, name: true } })
+          ? prisma.branch.findUnique({
+              where: { id: destBranchId },
+              select: { code: true, name: true, zoneCode: true, defaultWarehouseId: true },
+            })
           : Promise.resolve(null),
       ]);
       const contractCalc = calculateSlideJobCost({
         supplierCodeOrId: slideSupplier?.code || supplierId,
         supplierName: slideSupplier?.name,
+        pricingConfig: slideSupplier?.slidePricingConfig ?? null,
         distanceKm: Number.isFinite(distanceKm) ? distanceKm : 0,
         originMode: customOriginAddress ? 'custom' : 'branch',
         destMode: destBranchId && !customDestAddress ? 'branch' : 'custom',
-        originBranchCode: pickupBranchRow?.code,
-        originBranchName: pickupBranchRow?.name,
-        destBranchCode: destBranchRow?.code,
-        destBranchName: destBranchRow?.name,
+        originZoneCode: pickupBranchRow?.zoneCode,
+        destZoneCode: destBranchRow?.zoneCode,
         carCount: vinsList.length,
       });
       const contractCostPerCar = contractCalc.costPerCar;
@@ -747,7 +755,9 @@ export async function POST(request: NextRequest) {
 
         const originWarehouseId =
           createdJob.vehicle?.d365WarehouseId ||
-          getD365WarehouseForBranch(createdJob.pickupBranch?.code || createdJob.branch?.code) ||
+          pickupBranchRow?.defaultWarehouseId ||
+          createdJob.pickupBranch?.defaultWarehouseId ||
+          createdJob.branch?.defaultWarehouseId ||
           null;
 
         // Timeline activity for job creation

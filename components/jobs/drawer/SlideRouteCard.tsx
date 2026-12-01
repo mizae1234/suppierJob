@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -16,12 +16,38 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Job, Vehicle } from '@/types';
+import { useApp } from '@/context/AppContext';
 import { ThemeColors } from '@/hooks/useTheme';
 import { formatThaiDateTime } from '@/lib/date-utils';
 import { getFailedAttemptFee, isFailedAttemptJob } from '@/lib/slide-failed-attempt';
-import { getD365WarehouseForBranch, getD365WarehouseName } from '@/lib/d365/warehouses';
+import type { D365WarehouseOption } from '@/lib/d365/warehouses';
 import { extractSiNumber } from '@/lib/sales-invoice-ref';
 import { ManualPricingNotice } from '../ManualPricingNotice';
+
+let cachedWarehouseNames: Record<string, string> | null = null;
+let warehouseNamesPromise: Promise<Record<string, string>> | null = null;
+
+function loadWarehouseNames(): Promise<Record<string, string>> {
+  if (cachedWarehouseNames) return Promise.resolve(cachedWarehouseNames);
+  if (!warehouseNamesPromise) {
+    warehouseNamesPromise = fetch('/api/integrations/d365/warehouses?scope=all')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const map: Record<string, string> = {};
+        if (Array.isArray(data?.warehouses)) {
+          for (const w of data.warehouses as D365WarehouseOption[]) {
+            if (w.warehouseId && w.warehouseName) {
+              map[w.warehouseId] = w.warehouseName;
+            }
+          }
+        }
+        cachedWarehouseNames = map;
+        return map;
+      })
+      .catch(() => ({}));
+  }
+  return warehouseNamesPromise;
+}
 
 interface SlideRouteCardProps {
   job: Job;
@@ -46,7 +72,32 @@ export function SlideRouteCard({
   parsedFailedFee,
   onFailedFeeChange,
 }: SlideRouteCardProps) {
+  const { branches } = useApp();
+  const [warehouseNames, setWarehouseNames] = useState<Record<string, string>>(
+    () => cachedWarehouseNames ?? {}
+  );
+
+  useEffect(() => {
+    if (cachedWarehouseNames) return;
+    let cancelled = false;
+    loadWarehouseNames().then((map) => {
+      if (!cancelled) setWarehouseNames(map);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   if (job.jobType !== 'VEHICLE_SLIDE') return null;
+
+  const findBranchDefaultWarehouse = (branchId?: string | null, branchCode?: string | null) => {
+    const match = branches.find(
+      (b) =>
+        (branchId && b.id === branchId) ||
+        (branchCode && b.code.toUpperCase() === branchCode.trim().toUpperCase())
+    );
+    return match?.defaultWarehouseId?.trim() || null;
+  };
 
   const slideVehicle = vehicles.find((v) => v.vin === job.vin) || job.vehicle;
   const vModel = slideVehicle?.model || job.vehicle?.model || 'ไม่ระบุรุ่น';
@@ -63,9 +114,11 @@ export function SlideRouteCard({
   // ค้นหารหัสคลังต้นทาง (Origin Warehouse) และคลังปลายทาง (Destination Warehouse)
   const resolvedDestWarehouseId =
     (job.destBranchId || job.destBranchCode) && !job.customDestAddress
-      ? job.destWarehouseId || getD365WarehouseForBranch(job.destBranchCode) || null
+      ? job.destWarehouseId || findBranchDefaultWarehouse(job.destBranchId, job.destBranchCode)
       : null;
-  const resolvedDestWarehouseName = getD365WarehouseName(resolvedDestWarehouseId);
+  const resolvedDestWarehouseName = resolvedDestWarehouseId
+    ? warehouseNames[resolvedDestWarehouseId] || null
+    : null;
 
   const resolvedOriginWarehouseId = (() => {
     // 1) ดึงจากประวัติการโอนคลัง D365 ใน Timeline (กรณีอนุมัติแล้ว)
@@ -102,10 +155,15 @@ export function SlideRouteCard({
         job.carWashItems?.[0]?.vehicleWarehouseId;
       if (currentVehWh?.trim()) return currentVehWh.trim();
     }
-    // 3) Fallback ใช้คลังหลักของสาขาจุดรับรถต้นทาง
-    return getD365WarehouseForBranch(job.pickupBranchCode || job.branchCode) || null;
+    // 3) Fallback ใช้คลังหลักของสาขาจุดรับรถต้นทางจาก DB
+    return findBranchDefaultWarehouse(
+      job.pickupBranchId || job.branchId,
+      job.pickupBranchCode || job.branchCode
+    );
   })();
-  const resolvedOriginWarehouseName = getD365WarehouseName(resolvedOriginWarehouseId);
+  const resolvedOriginWarehouseName = resolvedOriginWarehouseId
+    ? warehouseNames[resolvedOriginWarehouseId] || null
+    : null;
 
   return (
     <div className="space-y-4">

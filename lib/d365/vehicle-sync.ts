@@ -82,11 +82,35 @@ export async function fetchD365InventoryRows() {
   return { inventRows, siteRows };
 }
 
+async function loadWarehouseToBranchMap(): Promise<Map<string, string>> {
+  const rows = await prisma.d365Warehouse.findMany({
+    where: { showroomBranchCode: { not: null }, isActive: true },
+    select: { warehouseId: true, showroomBranchCode: true },
+  });
+  const map = new Map<string, string>();
+  for (const r of rows) {
+    const wh = r.warehouseId.trim();
+    const br = r.showroomBranchCode?.trim().toUpperCase();
+    if (wh && br && !map.has(wh)) {
+      map.set(wh, br);
+    }
+  }
+  return map;
+}
+
 /** ดึง + แมพ โดยไม่เขียน DB (ใช้กับ dry-run script) */
 export async function previewD365VehicleSync(): Promise<{ fetched: number; result: MapResult }> {
-  const { inventRows, siteRows } = await fetchD365InventoryRows();
-  const branches = await prisma.branch.findMany({ select: { id: true, code: true, companyId: true } });
-  const result = mapInventRowsToVehicles(inventRows, buildProductNameMap(siteRows), branches);
+  const [{ inventRows, siteRows }, branches, warehouseToBranchMap] = await Promise.all([
+    fetchD365InventoryRows(),
+    prisma.branch.findMany({ select: { id: true, code: true, companyId: true } }),
+    loadWarehouseToBranchMap(),
+  ]);
+  const result = mapInventRowsToVehicles(
+    inventRows,
+    buildProductNameMap(siteRows),
+    branches,
+    warehouseToBranchMap
+  );
   return { fetched: inventRows.length, result };
 }
 
@@ -147,8 +171,16 @@ export async function runD365VehicleSync(options: SyncOptions): Promise<SyncSumm
     counts.fetched = inventRows.length;
 
     // 2) แมพข้อมูล
-    const branches = await prisma.branch.findMany({ select: { id: true, code: true, companyId: true } });
-    const mapped = mapInventRowsToVehicles(inventRows, buildProductNameMap(siteRows), branches);
+    const [branches, warehouseToBranchMap] = await Promise.all([
+      prisma.branch.findMany({ select: { id: true, code: true, companyId: true } }),
+      loadWarehouseToBranchMap(),
+    ]);
+    const mapped = mapInventRowsToVehicles(
+      inventRows,
+      buildProductNameMap(siteRows),
+      branches,
+      warehouseToBranchMap
+    );
     counts.skipped = mapped.skipped.length;
     warningsCount = mapped.warnings.length;
     issues.push(...mapped.skipped, ...mapped.warnings);

@@ -1,5 +1,5 @@
 import type { D365InventOnHandRow, D365SiteOnHandRow } from './types';
-import { getBranchCodeFromD365Warehouse } from './transfer';
+import { getBranchCodeFromD365Warehouse } from './warehouses';
 
 /**
  * แปลงข้อมูลจาก D365 → รูปแบบ Vehicle ของระบบเรา (pure functions ไม่แตะ DB)
@@ -86,6 +86,7 @@ export function mapInventRowsToVehicles(
   rows: D365InventOnHandRow[],
   productNames: Map<string, string>,
   branches: BranchRef[],
+  warehouseToBranchMap?: Map<string, string> | Record<string, string> | null,
 ): MapResult {
   const branchByCode = new Map(branches.map(b => [b.code.trim().toUpperCase(), b]));
   const vehicles = new Map<string, MappedVehicle>();
@@ -124,7 +125,7 @@ export function mapInventRowsToVehicles(
     if (!parsed) missingNameItems.add(itemId);
 
     const warehouseId = row.InventLocationId?.trim() || null;
-    const showroomBranchCode = getBranchCodeFromD365Warehouse(warehouseId, true);
+    const showroomBranchCode = getBranchCodeFromD365Warehouse(warehouseId, warehouseToBranchMap);
     const parkedBranch = showroomBranchCode ? branchByCode.get(showroomBranchCode) : undefined;
     const effectiveBranch = parkedBranch || branch;
 

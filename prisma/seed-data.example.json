@@ -21,7 +21,9 @@
       "address": "123 ถนนตัวอย่าง กรุงเทพฯ",
       "phone": "02-000-0001",
       "latitude": 13.7563,
-      "longitude": 100.5018
+      "longitude": 100.5018,
+      "zoneCode": "METRO",
+      "defaultWarehouseId": "WH-HQ"
     },
     {
       "companyCode": "COMP-A",
@@ -29,45 +31,66 @@
       "name": "สาขาตัวอย่าง 1",
       "address": "100 ถนนสาขา 1 กรุงเทพฯ",
       "latitude": 13.765,
-      "longitude": 100.538
+      "longitude": 100.538,
+      "zoneCode": "METRO",
+      "defaultWarehouseId": "WH-01"
     },
     {
       "companyCode": "COMP-B",
       "code": "BR-02",
       "name": "สาขาตัวอย่าง 2",
-      "address": "200 ถนนสาขา 2 กรุงเทพฯ",
-      "latitude": 13.745,
-      "longitude": 100.56
+      "address": "200 ถนนสาขา 2",
+      "latitude": 14.35,
+      "longitude": 100.56,
+      "zoneCode": "ZONE_B",
+      "defaultWarehouseId": "WH-02"
     }
   ],
-  "suppliers": [
+  "warehouseShowroomMappings": [
+    { "warehouseId": "WH-01", "showroomBranchCode": "BR-01" },
+    { "warehouseId": "WH-02", "showroomBranchCode": "BR-02" }
+  ],
+  "carWashSuppliers": [
     {
       "code": "SP-DEMO-WASH",
       "name": "Demo Car Wash Service Co., Ltd.",
-      "taxId": "0000000000101",
-      "phone": "080-000-0001",
-      "email": "wash@example.com",
-      "address": "Example Wash Address",
-      "services": "CAR_WASH",
-      "bankName": "Demo Bank",
-      "bankAccount": "000-0-00000-1",
+      "showroomLabel": "สาขาตัวอย่าง 1",
       "vatType": "NO_VAT",
       "vatRate": 0,
-      "showroomLabel": "สาขาตัวอย่าง 1"
-    },
+      "services": [
+        { "serviceCode": "WASH_AND_COAT", "priceType": "FIXED", "price": 500 },
+        { "serviceCode": "VACUUM_CENTER", "priceType": "FIXED", "price": 90 },
+        { "serviceCode": "VACUUM_CUSTOMER", "priceType": "FIXED", "price": 90 }
+      ]
+    }
+  ],
+  "slideSuppliers": [
     {
       "code": "SP-DEMO-SLIDE",
       "name": "Demo Slide Logistics Co., Ltd.",
-      "taxId": "0000000000102",
+      "showroomLabel": "ทุกสาขา",
       "phone": "080-000-0002",
-      "email": "slide@example.com",
       "address": "Example Slide Address",
-      "services": "VEHICLE_SLIDE",
-      "bankName": "Demo Bank",
-      "bankAccount": "000-0-00000-2",
       "vatType": "NO_VAT",
       "vatRate": 0,
-      "showroomLabel": "ทุกสาขา"
+      "slidePricingConfig": {
+        "pricingStrategy": "FLAT_BRANCH_AND_TIER_TABLE",
+        "shortName": "Demo Slide",
+        "areaDescription": "พื้นที่ให้บริการตัวอย่าง",
+        "recommendedZones": "METRO,DEFAULT",
+        "recommendReason": "แนะนำสำหรับเส้นทางมาตรฐาน",
+        "branchFlatRate": 2000,
+        "specialZoneCode": "ZONE_B",
+        "specialZoneLabel": "โซนพิเศษ",
+        "specialZoneFlatRate": 3500,
+        "maxTierKm": 500,
+        "overMaxFallbackCost": 15000,
+        "tiers": [
+          { "minKm": 1, "maxKm": 20, "cost": 1500 },
+          { "minKm": 21, "maxKm": 50, "cost": 2500 },
+          { "minKm": 51, "maxKm": 100, "cost": 3500 }
+        ]
+      }
     }
   ],
   "vehicles": [
@@ -80,51 +103,13 @@
       "vehicleType": "SUV",
       "licensePlate": "กข-1001",
       "mileage": 100
-    },
-    {
-      "vin": "DEMO0000000000002",
-      "model": "Demo EV Sedan",
-      "color": "Black",
-      "companyCode": "COMP-B",
-      "branchCode": "BR-02",
-      "vehicleType": "Sedan",
-      "licensePlate": "กข-1002",
-      "mileage": 250
     }
   ],
   "users": [
     {
       "username": "master",
       "displayName": "System Administrator (Master)",
-      "firstName": "System",
-      "lastName": "Master",
-      "position": "System Admin",
       "role": "MASTER"
-    },
-    {
-      "username": "admin-demo",
-      "displayName": "Company Admin (Demo)",
-      "firstName": "Demo",
-      "lastName": "Admin",
-      "position": "Manager",
-      "role": "ADMIN",
-      "companyCode": "COMP-A"
-    },
-    {
-      "username": "branch-demo",
-      "displayName": "Branch Staff (Demo)",
-      "firstName": "Demo",
-      "lastName": "Staff",
-      "position": "Branch Officer",
-      "role": "BRANCH",
-      "companyCode": "COMP-A",
-      "branchCode": "BR-01"
-    },
-    {
-      "username": "supplier-demo",
-      "displayName": "Demo Wash Supplier",
-      "role": "SUPPLIER",
-      "supplierCode": "SP-DEMO-WASH"
     }
   ]
 }

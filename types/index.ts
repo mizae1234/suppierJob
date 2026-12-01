@@ -1,3 +1,5 @@
+import type { SlidePricingConfigData } from '@/lib/vehicle-slide-rates';
+
 export type CompanyCode = 'EV7' | 'GI';
 
 export type UserRole = 'MASTER' | 'ADMIN' | 'BRANCH' | 'SUPPLIER';
@@ -39,6 +41,8 @@ export interface Branch {
   phone?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  zoneCode?: string | null;
+  defaultWarehouseId?: string | null;
   activeJobsCount?: number;
   vehiclesCount?: number;
   usersCount?: number;
@@ -85,6 +89,7 @@ export interface Supplier {
   paymentTerms?: string | null;
   paymentMethod?: string | null;
   vendorCodes?: SupplierVendorCodeInfo[]; // รหัส Vendor D365 แยกตามสาขา
+  slidePricingConfig?: SlidePricingConfigData | null;
 }
 
 /** รหัส Vendor ใน D365 ของ Supplier ต่อสาขา (สาขา = Legal Entity ใน D365) */

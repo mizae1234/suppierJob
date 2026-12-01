@@ -13,13 +13,13 @@ export interface BuildJobIncludeOptions {
 
 const JOB_BASE_INCLUDE = {
   company: { select: { code: true, name: true } },
-  branch: { select: { code: true, name: true, address: true } },
+  branch: { select: { code: true, name: true, address: true, defaultWarehouseId: true } },
   supplier: { select: { code: true, name: true } },
   pickupBranch: {
-    select: { code: true, name: true, address: true, latitude: true, longitude: true, companyId: true },
+    select: { code: true, name: true, address: true, latitude: true, longitude: true, companyId: true, defaultWarehouseId: true },
   },
   destBranch: {
-    select: { code: true, name: true, address: true, latitude: true, longitude: true, companyId: true },
+    select: { code: true, name: true, address: true, latitude: true, longitude: true, companyId: true, defaultWarehouseId: true },
   },
   carWashItems: {
     include: {

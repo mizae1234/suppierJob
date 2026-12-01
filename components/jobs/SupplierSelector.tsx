@@ -10,12 +10,10 @@ import {
   Phone,
   MapPin,
   X,
-  Store,
   Lock,
 } from 'lucide-react';
 import { Supplier } from '@/types';
 import { getSupplierWashConfig } from '@/lib/car-wash-rates';
-import { getSlideSupplierInfo } from '@/lib/vehicle-slide-rates';
 import { getSupplierVendorCode } from '@/lib/job-utils';
 
 export interface SupplierSelectorProps {
@@ -71,10 +69,10 @@ export const SupplierSelector: React.FC<SupplierSelectorProps> = ({
     return getSupplierWashConfig(selectedSupplier.code, selectedSupplier.name, selectedSupplier);
   }, [serviceType, selectedSupplier]);
 
-  // Selected supplier slide config (for Showroom & Area)
+  // Selected supplier slide config (from DB SlidePricingConfig)
   const selectedSlideConfig = useMemo(() => {
     if (serviceType !== 'VEHICLE_SLIDE' || !selectedSupplier) return null;
-    return getSlideSupplierInfo(selectedSupplier.code, selectedSupplier.name);
+    return selectedSupplier.slidePricingConfig ?? null;
   }, [serviceType, selectedSupplier]);
 
   // Helper to get D365 vendor code for current branch (or primary D365 vendor code if branch not specified)
@@ -115,8 +113,7 @@ export const SupplierSelector: React.FC<SupplierSelectorProps> = ({
         const cfg = getSupplierWashConfig(sup.code, sup.name, sup);
         return cfg.showroomLabel || sup.showroomLabel || '';
       }
-      const slideCfg = getSlideSupplierInfo(sup.code, sup.name);
-      return slideCfg?.showroomLabel || sup.showroomLabel || '';
+      return sup.showroomLabel || '';
     },
     [serviceType]
   );
@@ -150,10 +147,10 @@ export const SupplierSelector: React.FC<SupplierSelectorProps> = ({
           }
 
           if (serviceType === 'VEHICLE_SLIDE') {
-            const slideCfg = getSlideSupplierInfo(s.code, s.name);
-            const showroom = slideCfg?.showroomLabel || s.showroomLabel || '';
+            const showroom = s.showroomLabel || '';
             if (showroom.toLowerCase().includes(q)) return true;
-            if (slideCfg?.areaDescription.toLowerCase().includes(q)) return true;
+            if (s.slidePricingConfig?.areaDescription?.toLowerCase().includes(q)) return true;
+            if (s.slidePricingConfig?.shortName?.toLowerCase().includes(q)) return true;
           }
 
           return false;
@@ -309,10 +306,10 @@ export const SupplierSelector: React.FC<SupplierSelectorProps> = ({
               </span>
             )}
 
-            {selectedSlideConfig && (
+            {serviceType === 'VEHICLE_SLIDE' && (
               <span className="inline-flex items-center gap-1 text-[10px] font-medium text-blue-700 bg-blue-50 border border-blue-200/80 px-1.5 py-0.5 rounded">
                 <MapPin className="w-2.5 h-2.5" />
-                <span>{selectedSlideConfig.showroomLabel || selectedSupplier.showroomLabel || 'บริการรถสไลด์'}</span>
+                <span>{selectedSupplier.showroomLabel || 'บริการรถสไลด์'}</span>
               </span>
             )}
           </div>
@@ -321,7 +318,7 @@ export const SupplierSelector: React.FC<SupplierSelectorProps> = ({
           <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-dashed border-gray-200">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded border bg-slate-50 text-slate-600 border-slate-200 shrink-0">
-                {selectedWashConfig?.vatType === 'VAT_7' ? 'VAT 7%' : 'No VAT'}
+                {getSupplierVatType(selectedSupplier) === 'VAT_7' ? 'VAT 7%' : 'No VAT'}
               </span>
               {selectedSlideConfig?.areaDescription && (
                 <span className="text-[10px] text-gray-400 truncate max-w-[160px]" title={selectedSlideConfig.areaDescription}>
@@ -408,11 +405,6 @@ export const SupplierSelector: React.FC<SupplierSelectorProps> = ({
                     ? getSupplierWashConfig(sup.code, sup.name, sup)
                     : null;
 
-                const itemSlideConfig =
-                  serviceType === 'VEHICLE_SLIDE'
-                    ? getSlideSupplierInfo(sup.code, sup.name)
-                    : null;
-
                 return (
                   <button
                     key={sup.id}
@@ -493,11 +485,13 @@ export const SupplierSelector: React.FC<SupplierSelectorProps> = ({
                               </span>
                             </>
                           )}
-                          {itemSlideConfig && (
+                          {serviceType === 'VEHICLE_SLIDE' && (
                             <>
-                              <span className="inline-flex items-center gap-0.5 text-[10px] text-blue-700 bg-blue-50 border border-blue-200/80 px-1.5 py-0.2 rounded shrink-0">
-                                📍 {itemSlideConfig.showroomLabel || sup.showroomLabel}
-                              </span>
+                              {sup.showroomLabel && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] text-blue-700 bg-blue-50 border border-blue-200/80 px-1.5 py-0.2 rounded shrink-0">
+                                  📍 {sup.showroomLabel}
+                                </span>
+                              )}
                               <span
                                 className={`inline-flex items-center text-[10px] font-semibold px-1.5 py-0.2 rounded border shrink-0 ${
                                   getSupplierVatType(sup) === 'VAT_7'

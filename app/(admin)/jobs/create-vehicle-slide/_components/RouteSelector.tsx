@@ -12,7 +12,6 @@ import {
 import BranchSelect from '@/components/ui/BranchSelect';
 import type { DropdownOption } from '@/components/ui/CustomDropdown';
 import type { Branch, UserRole } from '@/types';
-import { getBranchDefaultCoords } from '@/lib/vehicle-slide-rates';
 import type {
   CustomDestPoint,
   CustomOriginPoint,
@@ -182,22 +181,9 @@ export default function RouteSelector({
                       GPS: {originBranchObj.latitude.toFixed(5)}, {originBranchObj.longitude.toFixed(5)}
                     </span>
                   </>
-                ) : (() => {
-                  const fb = getBranchDefaultCoords(
-                    originBranchObj?.code || originBranchObj?.name || selectedOriginBranchId
-                  );
-                  if (fb) {
-                    return (
-                      <>
-                        <span className="text-gray-700 font-medium">{fb.address}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-mono border border-emerald-200">
-                          GPS: {fb.lat.toFixed(4)}, {fb.lng.toFixed(4)}
-                        </span>
-                      </>
-                    );
-                  }
-                  return 'สาขานี้ยังไม่มีพิกัด GPS — Supplier จะนำทางได้ไม่แม่น';
-                })()}
+                ) : (
+                  'สาขานี้ยังไม่มีพิกัด GPS — Supplier จะนำทางได้ไม่แม่น'
+                )}
               </span>
             </div>
             {canEditBranchPin && originBranchObj && (

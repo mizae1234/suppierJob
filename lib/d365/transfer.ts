@@ -6,13 +6,10 @@ import { getD365Config, getD365Token, fetchWithTimeout } from './client';
 const TRANSFER_REQUEST_TIMEOUT_MS = 60_000;
 
 export {
-  BRANCH_TO_D365_WAREHOUSE,
-  D365_SHOWROOM_WAREHOUSE_TO_BRANCH,
-  getD365WarehouseForBranch,
   getBranchCodeFromD365Warehouse,
   resolveJobDestWarehouse,
 } from './warehouses';
-import { getD365WarehouseForBranch, resolveJobDestWarehouse } from './warehouses';
+import { resolveJobDestWarehouse } from './warehouses';
 
 export type D365TransferStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'SKIPPED';
 
@@ -192,7 +189,20 @@ export async function sendJobToD365TransferJournal(
     return { success: false, status: 'FAILED', transferredCount: 0, message: msg };
   }
 
-  const fallbackOriginWarehouse = getD365WarehouseForBranch(job.pickupBranch?.code || job.branch?.code);
+  const allBranches = await prisma.branch.findMany({
+    select: { code: true, defaultWarehouseId: true },
+  });
+  const defaultWhByBranchCode = new Map<string, string>();
+  for (const b of allBranches) {
+    if (b.defaultWarehouseId?.trim()) {
+      defaultWhByBranchCode.set(b.code.trim().toUpperCase(), b.defaultWarehouseId.trim());
+    }
+  }
+  const fallbackOriginWarehouse =
+    job.pickupBranch?.defaultWarehouseId?.trim() ||
+    job.branch?.defaultWarehouseId?.trim() ||
+    defaultWhByBranchCode.get((job.pickupBranch?.code || job.branch?.code || '').trim().toUpperCase()) ||
+    null;
 
   // จัดกลุ่มตาม (company เจ้าของรถ Original, fromWarehouse, toWarehouse)
   const groups = new Map<
@@ -236,13 +246,18 @@ export async function sendJobToD365TransferJournal(
     const snapshotWh = itemFromWarehouseByVin.get(v.vin.trim().toUpperCase());
     const preWh = options?.preTransferWarehouses?.[v.vin]?.trim();
     const currentWh = v.d365WarehouseId?.trim();
-    const fromWarehouse: string =
+    const fromWarehouse: string | null =
       snapshotWh ||
       (preWh && preWh !== toWarehouse ? preWh : null) ||
       (currentWh && currentWh !== toWarehouse ? currentWh : null) ||
       fallbackOriginWarehouse ||
-      getD365WarehouseForBranch(ownerCompany) ||
-      '62900';
+      defaultWhByBranchCode.get(ownerCompany) ||
+      null;
+
+    if (!fromWarehouse) {
+      skippedVins.push(`${v.vin} (ไม่พบรหัสคลังต้นทางในระบบ)`);
+      continue;
+    }
 
     if (fromWarehouse === toWarehouse) {
       skippedVins.push(`${v.vin} (อยู่ที่คลัง ${toWarehouse} อยู่แล้ว)`);

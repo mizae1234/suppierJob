@@ -46,7 +46,9 @@ function isCurrentSchemaUpToDate(client?: PrismaClient): boolean {
   const invoiceFields = models?.Invoice?.fields as Array<{ name: string }> | undefined;
   const supplierFields = models?.Supplier?.fields as Array<{ name: string }> | undefined;
   const vendorCodeFields = models?.SupplierVendorCode?.fields as Array<{ name: string }> | undefined;
-  const warehouseModel = models?.D365Warehouse;
+  const branchFields = models?.Branch?.fields as Array<{ name: string }> | undefined;
+  const warehouseFields = models?.D365Warehouse?.fields as Array<{ name: string }> | undefined;
+  const slidePricingModel = models?.SlidePricingConfig;
   if (!Array.isArray(jobFields)) return true;
   const jobOk =
     jobFields.some((f) => f.name === 'destWarehouseId') &&
@@ -58,8 +60,12 @@ function isCurrentSchemaUpToDate(client?: PrismaClient): boolean {
   const invoiceOk = !Array.isArray(invoiceFields) || invoiceFields.some((f) => f.name === 'vendorInvoiceNumber');
   const supplierOk = !Array.isArray(supplierFields) || supplierFields.some((f) => f.name === 'paymentTerms');
   const vendorCodeOk = !Array.isArray(vendorCodeFields) || vendorCodeFields.some((f) => f.name === 'paymentTerms');
-  const warehouseOk = Boolean(warehouseModel);
-  return jobOk && invoiceOk && supplierOk && vendorCodeOk && warehouseOk;
+  const branchOk =
+    !Array.isArray(branchFields) ||
+    (branchFields.some((f) => f.name === 'zoneCode') && branchFields.some((f) => f.name === 'defaultWarehouseId'));
+  const warehouseOk =
+    Array.isArray(warehouseFields) && warehouseFields.some((f) => f.name === 'showroomBranchCode');
+  return jobOk && invoiceOk && supplierOk && vendorCodeOk && branchOk && warehouseOk && Boolean(slidePricingModel);
 }
 
 function createFreshPrismaClient(): PrismaClient {

@@ -137,8 +137,8 @@ export default function CreateVehicleSlidePage() {
   // Route, custom pins & real road distance
   const route = useSlideRoute({
     branches,
+    slideSuppliers,
     originBranchObj,
-    selectedOriginBranchId,
     refreshData,
     showToast,
   });

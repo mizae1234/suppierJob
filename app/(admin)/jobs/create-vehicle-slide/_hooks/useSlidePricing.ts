@@ -41,32 +41,30 @@ export function useSlidePricing({
 
   const distance = isManualPricing ? manualDistance : routeDistance;
 
-  // Dynamic slide pricing recalculation based on contract matrices
+  // Dynamic slide pricing recalculation based on DB contract matrices
   const pricingCalculation = useMemo<SlideCalculationResult | null>(() => {
     if (!selectedSupplierId) return null;
     return calculateSlideJobCost({
       supplierCodeOrId: selectedSupplier?.code || selectedSupplierId,
       supplierName: selectedSupplier?.name,
+      pricingConfig: selectedSupplier?.slidePricingConfig ?? null,
       distanceKm: distance,
       originMode,
       destMode,
-      originBranchCode: originBranchObj?.code,
-      originBranchName: originBranchObj?.name,
-      destBranchCode: destMode === 'branch' ? destBranch?.code : null,
-      destBranchName: destMode === 'branch' ? destBranch?.name : null,
+      originZoneCode: originBranchObj?.zoneCode,
+      destZoneCode: destMode === 'branch' ? destBranch?.zoneCode : null,
       carCount: selectedCount || 1,
     });
   }, [
     selectedSupplier?.code,
     selectedSupplier?.name,
+    selectedSupplier?.slidePricingConfig,
     selectedSupplierId,
     distance,
     originMode,
     destMode,
-    originBranchObj?.code,
-    originBranchObj?.name,
-    destBranch?.code,
-    destBranch?.name,
+    originBranchObj?.zoneCode,
+    destBranch?.zoneCode,
     selectedCount,
   ]);
 

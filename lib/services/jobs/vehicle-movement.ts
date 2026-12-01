@@ -17,8 +17,8 @@ export interface SlideJobForMovement {
   customDestLat: number | null;
   customDestLng: number | null;
   supplierId: string;
-  pickupBranch?: { code?: string; name?: string; address?: string | null } | null;
-  destBranch?: { code?: string; name?: string; address?: string | null } | null;
+  pickupBranch?: { code?: string; name?: string; address?: string | null; defaultWarehouseId?: string | null } | null;
+  destBranch?: { code?: string; name?: string; address?: string | null; defaultWarehouseId?: string | null } | null;
   supplier?: { name?: string } | null;
 }
 

@@ -58,6 +58,8 @@ model Branch {
   phone       String?
   latitude    Float?    // พิกัด GPS สำหรับคำนวณระยะทาง
   longitude   Float?
+  zoneCode    String?   // โซนพื้นที่สำหรับคำนวณและแนะนำคู่ค้ารถสไลด์ เช่น BKK_METRO, ZONE_A
+  defaultWarehouseId String? // รหัสคลังสินค้าหลักใน D365 ประจำสาขานี้
   vehicles    Vehicle[]
   users       User[]
   jobs        Job[]     @relation("BranchJobs")
@@ -95,8 +97,33 @@ model Supplier {
   invoices      Invoice[]
   rateItems     SupplierRateItem[]
   vendorCodes   SupplierVendorCode[]
+  slidePricingConfig SlidePricingConfig?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
+}
+
+// กฎการคำนวณค่าบริการรถสไลด์ตามสัญญาของ Supplier (1:1 กับ Supplier)
+model SlidePricingConfig {
+  id                  String   @id @default(uuid())
+  supplierId          String   @unique
+  supplier            Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  pricingStrategy     String   @default("BRACKET_AND_PER_KM") // BRACKET_AND_PER_KM | FLAT_BRANCH_AND_TIER_TABLE | PER_KM
+  shortName           String?  // ชื่อย่อสำหรับแสดงผล
+  areaDescription     String?  // พื้นที่ให้บริการ
+  recommendedZones    String?  // โซนที่แนะนำให้ใช้คู่ค้ารายนี้ คั่นด้วย comma เช่น "ZONE_A" หรือ "BKK_METRO,DEFAULT"
+  recommendReason     String?  // เหตุผลแนะนำในหน้าสร้างใบงาน
+  branchFlatRate      Float?   // ค่าบริการเหมาจ่ายย้ายระหว่างสาขาทั่วไป
+  specialZoneCode     String?  // รหัสโซนพิเศษที่มีอัตราเหมาต่างจากปกติ
+  specialZoneLabel    String?  // ชื่อโซนพิเศษที่แสดงบนป้ายสูตรราคา
+  specialZoneFlatRate Float?   // ราคาเหมาเมื่อมีโซนพิเศษเกี่ยวข้อง
+  maxTierKm           Float?   // ระยะทางสูงสุดในตารางขั้นบันได (เกินกว่านี้แจ้งขอราคาพิเศษ)
+  overMaxFallbackCost Float?   // ราคาฐานแสดงผลเมื่อเกิน maxTierKm
+  defaultPerKmRate    Float?   // อัตราต่อ กม. กรณี PER_KM
+  minCost             Float?   // ราคาขั้นต่ำกรณี PER_KM
+  tiersJson           String?  @db.NVarChar(Max) // JSON array ของช่วงระยะทาง [{ minKm, maxKm, cost?, perKmRate?, badge?, detail? }]
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 }
 
 // รายการอัตราค่าบริการของ Supplier (Rate Card Template Item)
@@ -511,6 +538,7 @@ model D365Warehouse {
   dataAreaId    String   // Legal Entity / Company Code ใน D365 เช่น "GI", "GI01" - "GI12"
   branchId      String?  // FK → Branch.id (เชื่อมโยงกับสาขาตาม dataAreaId หากมี)
   branch        Branch?  @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  showroomBranchCode String? // รหัสสาขาโชว์รูมที่คลังนี้ตั้งอยู่ (ใช้ระบุสาขาที่จอดรถจริงตอน D365 Sync และกรอง dropdown สาขา)
   isPrimary     Boolean  @default(false) // คลังหลักประจำสาขานั้น
   isActive      Boolean  @default(true)  // true = ยังมีอยู่ใน D365 รอบ sync ล่าสุด
   lastSyncedAt  DateTime @default(now())
@@ -521,5 +549,6 @@ model D365Warehouse {
   @@index([dataAreaId])
   @@index([warehouseId])
   @@index([branchId])
+  @@index([showroomBranchCode])
   @@index([isActive])
 }

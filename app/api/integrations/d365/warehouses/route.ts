@@ -2,10 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 import { isD365Configured } from '@/lib/d365/client';
-import {
-  getFallbackWarehouseOptionsForBranch,
-  sortWarehouseOptionsForBranch,
-} from '@/lib/d365/warehouses';
+import { sortWarehouseOptionsForBranch } from '@/lib/d365/warehouses';
 import { syncD365Warehouses } from '@/lib/d365/warehouse-sync';
 
 /**
@@ -71,13 +68,20 @@ export async function GET(request: NextRequest) {
 
     if (masterRows.length > 0) {
       if (scope === 'branch' && safeCompany) {
+        const targetBranch = await prisma.branch.findFirst({
+          where: { code: safeCompany },
+          select: { defaultWarehouseId: true },
+        });
         const branchFiltered = sortWarehouseOptionsForBranch(
           safeCompany,
           masterRows.map((r) => ({
             warehouseId: r.warehouseId,
             warehouseName: r.warehouseName,
             dataAreaId: r.dataAreaId,
-          }))
+            showroomBranchCode: r.showroomBranchCode,
+            isPrimary: r.isPrimary,
+          })),
+          targetBranch?.defaultWarehouseId
         );
         return NextResponse.json({
           company: safeCompany,
@@ -89,6 +93,7 @@ export async function GET(request: NextRequest) {
             dataAreaId: r.dataAreaId,
             branchId: r.branchId,
             branchName: r.branch?.name ?? null,
+            showroomBranchCode: r.showroomBranchCode,
             isPrimary: r.isPrimary,
             isActive: r.isActive,
             lastSyncedAt: r.lastSyncedAt.toISOString(),
@@ -107,6 +112,7 @@ export async function GET(request: NextRequest) {
           dataAreaId: r.dataAreaId,
           branchId: r.branchId,
           branchName: r.branch?.name ?? null,
+          showroomBranchCode: r.showroomBranchCode,
           isPrimary: r.isPrimary,
           isActive: r.isActive,
           lastSyncedAt: r.lastSyncedAt.toISOString(),
@@ -114,18 +120,18 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Fallback (กรณี D365 ยังไม่ได้ตั้งค่าและตาราง Master ยังว่าง)
+    // ตาราง Master ยังว่าง (ยังไม่ได้ซิงค์จาก D365)
     return NextResponse.json({
       company: safeCompany || 'ALL',
-      source: 'FALLBACK',
-      warehouses: safeCompany ? getFallbackWarehouseOptionsForBranch(safeCompany) : [],
+      source: 'EMPTY',
+      warehouses: [],
     });
   } catch (error) {
     console.error('GET /api/integrations/d365/warehouses error:', error);
     return NextResponse.json({
       company: safeCompany || 'ALL',
-      source: 'FALLBACK',
-      warehouses: safeCompany ? getFallbackWarehouseOptionsForBranch(safeCompany) : [],
+      source: 'ERROR',
+      warehouses: [],
     });
   }
 }

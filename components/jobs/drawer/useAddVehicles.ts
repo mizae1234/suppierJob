@@ -6,7 +6,7 @@ import { useToast } from '@/components/ui/Toast';
 import { Job } from '@/types';
 import { haversineDistance } from '@/lib/job-utils';
 import { getSupplierWashConfig } from '@/lib/car-wash-rates';
-import { calculateSlideJobCost, getBranchDefaultCoords } from '@/lib/vehicle-slide-rates';
+import { calculateSlideJobCost } from '@/lib/vehicle-slide-rates';
 
 interface UseAddVehiclesParams {
   contextJob: Job | null;
@@ -119,9 +119,7 @@ export function useAddVehicles({
         ? { lat: activeJob.pickupBranchLat, lng: activeJob.pickupBranchLng }
         : originBranchForAdd?.latitude != null && originBranchForAdd?.longitude != null
           ? { lat: originBranchForAdd.latitude, lng: originBranchForAdd.longitude }
-          : getBranchDefaultCoords(
-              originBranchForAdd?.code || activeJob.pickupBranchName || activeJob.branchName
-            )
+          : undefined
     : undefined;
 
   const destCoordsForAdd = activeJob
@@ -131,7 +129,7 @@ export function useAddVehicles({
         ? { lat: activeJob.destBranchLat, lng: activeJob.destBranchLng }
         : destBranchForAdd?.latitude != null && destBranchForAdd?.longitude != null
           ? { lat: destBranchForAdd.latitude, lng: destBranchForAdd.longitude }
-          : getBranchDefaultCoords(destBranchForAdd?.code || activeJob.destBranchName)
+          : undefined
     : undefined;
 
   const estimatedDistanceKmForAdd = activeJob
@@ -155,14 +153,12 @@ export function useAddVehicles({
       ? calculateSlideJobCost({
           supplierCodeOrId: jobSupplierObj?.code || activeJob.supplierId,
           supplierName: activeJob.supplierName,
+          pricingConfig: jobSupplierObj?.slidePricingConfig ?? null,
           distanceKm: estimatedDistanceKmForAdd,
           originMode: activeJob.customOriginAddress ? 'custom' : 'branch',
           destMode: activeJob.customDestAddress || !activeJob.destBranchId ? 'custom' : 'branch',
-          originBranchCode: originBranchForAdd?.code,
-          originBranchName:
-            activeJob.pickupBranchName || originBranchForAdd?.name || activeJob.branchName,
-          destBranchCode: destBranchForAdd?.code,
-          destBranchName: activeJob.destBranchName || destBranchForAdd?.name,
+          originZoneCode: originBranchForAdd?.zoneCode,
+          destZoneCode: destBranchForAdd?.zoneCode,
           carCount: 1,
         })
       : null;

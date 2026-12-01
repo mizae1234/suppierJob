@@ -21,38 +21,25 @@ export async function GET(request: NextRequest) {
     }
   }
   try {
-    const whereCondition: any = { isActive: true };
+    const whereCondition: { isActive: boolean; id?: string } = { isActive: true };
     if (user && user.role === 'SUPPLIER') {
       whereCondition.id = user.supplierId || 'none';
     }
 
-    let suppliers: any[];
-    try {
-      suppliers = await (prisma.supplier as any).findMany({
-        where: whereCondition,
-        include: {
-          rateItems: {
-            where: { isActive: true },
-            orderBy: { serviceCode: 'asc' },
-          },
-          vendorCodes: {
-            include: { branch: { select: { code: true, name: true } } },
-          },
+    const suppliers = await prisma.supplier.findMany({
+      where: whereCondition,
+      include: {
+        rateItems: {
+          where: { isActive: true },
+          orderBy: { serviceCode: 'asc' },
         },
-        orderBy: { name: 'asc' },
-      });
-    } catch (includeErr: any) {
-      // Only fallback if the rateItems relation/table does not exist in database yet
-      if (includeErr?.code === 'P2021' || includeErr?.code === 'P2017') {
-        console.warn('Fallback: querying suppliers without rateItems include');
-        suppliers = await prisma.supplier.findMany({
-          where: whereCondition,
-          orderBy: { name: 'asc' },
-        });
-      } else {
-        throw includeErr;
-      }
-    }
+        vendorCodes: {
+          include: { branch: { select: { code: true, name: true } } },
+        },
+        slidePricingConfig: true,
+      },
+      orderBy: { name: 'asc' },
+    });
 
     // Mask sensitive financial information if user is not ADMIN/MASTER or the supplier themselves
     const formatted = suppliers.map(s => {
@@ -82,8 +69,9 @@ export async function GET(request: NextRequest) {
         d365PartyNumber: s.d365PartyNumber ?? null,
         paymentTerms: s.paymentTerms ?? null,
         paymentMethod: s.paymentMethod ?? null,
+        slidePricingConfig: s.slidePricingConfig ?? null,
         vendorCodes: (s.vendorCodes || [])
-          .map((vc: any) => ({
+          .map((vc) => ({
             branchId: vc.branchId,
             branchCode: vc.branch?.code,
             branchName: vc.branch?.name,
@@ -94,12 +82,12 @@ export async function GET(request: NextRequest) {
             source: vc.source,
             verifiedAt: vc.verifiedAt,
           }))
-          .sort((a: any, b: any) => String(a.branchCode).localeCompare(String(b.branchCode))),
+          .sort((a, b) => String(a.branchCode).localeCompare(String(b.branchCode))),
       };
     });
 
     return NextResponse.json({ suppliers: formatted });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('GET /api/suppliers error:', error);
     return NextResponse.json(
       { error: 'ไม่สามารถดึงข้อมูล Supplier ได้' },

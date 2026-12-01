@@ -12,7 +12,7 @@ import {
 } from '@/lib/services/vehicles/reserve';
 import { haversineDistance } from '@/lib/job-utils';
 import { getSupplierWashConfig } from '@/lib/car-wash-rates';
-import { calculateSlideJobCost, getBranchDefaultCoords } from '@/lib/vehicle-slide-rates';
+import { calculateSlideJobCost } from '@/lib/vehicle-slide-rates';
 import { recordVehicleSlideLog, getSlideRouteLabels } from '@/lib/vehicle-slide-log';
 import { buildJobInclude, serializeJob } from '@/lib/job-serializer';
 import { addJobItemsSchema, parseBody } from '@/lib/validation';
@@ -41,8 +41,8 @@ export async function POST(
       where: { id: jobId },
       include: {
         carWashItems: true,
-        pickupBranch: { select: { code: true, name: true, address: true, latitude: true, longitude: true, companyId: true } },
-        destBranch: { select: { code: true, name: true, address: true, latitude: true, longitude: true, companyId: true } },
+        pickupBranch: { select: { code: true, name: true, address: true, latitude: true, longitude: true, companyId: true, zoneCode: true } },
+        destBranch: { select: { code: true, name: true, address: true, latitude: true, longitude: true, companyId: true, zoneCode: true } },
         supplier: {
           select: {
             id: true,
@@ -52,6 +52,7 @@ export async function POST(
             vatRate: true,
             showroomLabel: true,
             rateItems: { where: { isActive: true } },
+            slidePricingConfig: true,
           },
         },
       },
@@ -147,31 +148,31 @@ export async function POST(
         ? { lat: job.customOriginLat, lng: job.customOriginLng }
         : (job.pickupBranch?.latitude != null && job.pickupBranch?.longitude != null)
           ? { lat: job.pickupBranch.latitude, lng: job.pickupBranch.longitude }
-          : getBranchDefaultCoords(job.pickupBranch?.code || job.pickupBranch?.name);
+          : null;
 
     const destCoords =
       (job.customDestLat != null && job.customDestLng != null)
         ? { lat: job.customDestLat, lng: job.customDestLng }
         : (job.destBranch?.latitude != null && job.destBranch?.longitude != null)
           ? { lat: job.destBranch.latitude, lng: job.destBranch.longitude }
-          : getBranchDefaultCoords(job.destBranch?.code || job.destBranch?.name);
+          : null;
 
     const estimatedDistanceKm =
-      originCoords && destCoords
+      job.distance ??
+      (originCoords && destCoords
         ? Math.round(haversineDistance(originCoords.lat, originCoords.lng, destCoords.lat, destCoords.lng) * 1.25 * 10) / 10
-        : 32;
+        : 32);
 
     const slideRateCalc = job.jobType === 'VEHICLE_SLIDE'
       ? calculateSlideJobCost({
           supplierCodeOrId: job.supplier?.code || job.supplierId,
           supplierName: job.supplier?.name,
+          pricingConfig: job.supplier?.slidePricingConfig ?? null,
           distanceKm: estimatedDistanceKm,
           originMode: job.customOriginAddress ? 'custom' : 'branch',
           destMode: (job.customDestAddress || !job.destBranchId) ? 'custom' : 'branch',
-          originBranchCode: job.pickupBranch?.code,
-          originBranchName: job.pickupBranch?.name,
-          destBranchCode: job.destBranch?.code,
-          destBranchName: job.destBranch?.name,
+          originZoneCode: job.pickupBranch?.zoneCode,
+          destZoneCode: job.destBranch?.zoneCode,
           carCount: 1,
         })
       : null;

@@ -5,7 +5,6 @@ import {
   sortWarehouseOptionsForBranch,
   normalizeWarehouseId,
   isValidWarehouseId,
-  getD365WarehouseForBranch,
 } from '@/lib/d365/warehouses';
 import { normalizeD365WarehouseRows } from '@/lib/d365/warehouse-sync';
 
@@ -14,93 +13,96 @@ describe('d365/warehouses', () => {
     it('ใช้ destWarehouseId ที่ผู้สั่งงานระบุก่อนเสมอ (พร้อม trim)', () => {
       expect(
         resolveJobDestWarehouse({
-          destWarehouseId: ' 63001 ',
-          destBranch: { code: 'GI06' },
+          destWarehouseId: ' WH-201 ',
+          destBranch: { code: 'BR02', defaultWarehouseId: 'WH-200' },
         })
-      ).toBe('63001');
+      ).toBe('WH-201');
     });
 
-    it('หากไม่มี destWarehouseId (ใบงานเก่า) ให้ fallback เป็นคลังหลักของสาขาปลายทาง', () => {
+    it('หากไม่มี destWarehouseId (ใบงานเก่า) ให้ fallback เป็น defaultWarehouseId จาก DB ของสาขาปลายทาง', () => {
       expect(
         resolveJobDestWarehouse({
           destWarehouseId: null,
-          destBranch: { code: 'GI02' },
+          destBranch: { code: 'BR01', defaultWarehouseId: 'WH-100' },
         })
-      ).toBe('62010');
+      ).toBe('WH-100');
 
       expect(
         resolveJobDestWarehouse({
           destWarehouseId: '   ',
-          destBranch: { code: 'gi06' },
+          destBranch: { code: 'BR02', defaultWarehouseId: ' WH-200 ' },
         })
-      ).toBe('63004');
+      ).toBe('WH-200');
     });
 
-    it('คืน null เมื่อไม่พบทั้ง destWarehouseId และรหัสสาขาที่รู้จัก', () => {
+    it('คืน null เมื่อไม่พบทั้ง destWarehouseId และ defaultWarehouseId ของสาขา', () => {
       expect(resolveJobDestWarehouse({ destWarehouseId: null, destBranch: null })).toBeNull();
-      expect(resolveJobDestWarehouse({ destBranch: { code: 'UNKNOWN' } })).toBeNull();
+      expect(resolveJobDestWarehouse({ destBranch: { code: 'BR99', defaultWarehouseId: null } })).toBeNull();
     });
   });
 
   describe('getBranchCodeFromD365Warehouse', () => {
-    it('แปลงคลังโชว์รูมเป็นรหัสสาขาได้ถูกต้อง', () => {
-      expect(getBranchCodeFromD365Warehouse('62008')).toBe('GI01');
-      expect(getBranchCodeFromD365Warehouse(' 62010 ')).toBe('GI02');
-      expect(getBranchCodeFromD365Warehouse('63004')).toBe('GI06');
-      expect(getBranchCodeFromD365Warehouse('63001')).toBe('GI06');
+    const showroomMap = new Map<string, string>([
+      ['WH-100', 'BR01'],
+      ['WH-200', 'BR02'],
+      ['WH-201', 'BR02'],
+    ]);
+
+    it('แปลงคลังโชว์รูมเป็นรหัสสาขาจาก showroomMap ที่โหลดจาก DB ได้ถูกต้อง', () => {
+      expect(getBranchCodeFromD365Warehouse('WH-100', showroomMap)).toBe('BR01');
+      expect(getBranchCodeFromD365Warehouse(' WH-200 ', showroomMap)).toBe('BR02');
+      expect(getBranchCodeFromD365Warehouse('WH-201', showroomMap)).toBe('BR02');
     });
 
-    it('คลังกลาง 62900 คืน null เมื่อ strictShowroomOnly=true และคืน GI เมื่อเป็น false', () => {
-      expect(getBranchCodeFromD365Warehouse('62900')).toBeNull();
-      expect(getBranchCodeFromD365Warehouse('62900', true)).toBeNull();
-      expect(getBranchCodeFromD365Warehouse('62900', false)).toBe('GI');
+    it('รองรับ showroomMap แบบ Record<string, string>', () => {
+      expect(getBranchCodeFromD365Warehouse('WH-100', { 'WH-100': 'BR01' })).toBe('BR01');
     });
 
-    it('คืน null สำหรับค่าว่างหรือคลังที่ไม่รู้จัก', () => {
-      expect(getBranchCodeFromD365Warehouse(null)).toBeNull();
-      expect(getBranchCodeFromD365Warehouse('')).toBeNull();
-      expect(getBranchCodeFromD365Warehouse('99999')).toBeNull();
+    it('คืน null สำหรับค่าว่าง, ไม่มี map หรือคลังที่ไม่รู้จัก', () => {
+      expect(getBranchCodeFromD365Warehouse(null, showroomMap)).toBeNull();
+      expect(getBranchCodeFromD365Warehouse('', showroomMap)).toBeNull();
+      expect(getBranchCodeFromD365Warehouse('WH-999', showroomMap)).toBeNull();
+      expect(getBranchCodeFromD365Warehouse('WH-100', null)).toBeNull();
     });
   });
 
   describe('sortWarehouseOptionsForBranch', () => {
-    it('กรองเฉพาะคลังของสาขานั้น และเรียงคลังหลักขึ้นก่อน', () => {
+    it('กรองเฉพาะคลังของสาขานั้นตาม showroomBranchCode / isPrimary และเรียงคลังหลักขึ้นก่อน', () => {
       const items = [
-        { warehouseId: '62008', warehouseName: 'BangKhae', dataAreaId: 'GI01' }, // ของ GI01 ต้องถูกกรองออก
-        { warehouseId: '63003', warehouseName: '', dataAreaId: 'GI06' },
-        { warehouseId: '63001', warehouseName: 'EV7 HP', dataAreaId: 'GI06' },
-        { warehouseId: '63004', warehouseName: 'EV7 Taxi', dataAreaId: 'GI06' },
-        { warehouseId: '63002', warehouseName: 'EV7 Lineman', dataAreaId: 'GI06' },
+        { warehouseId: 'WH-100', warehouseName: 'Branch 1 Main', dataAreaId: 'BR01', showroomBranchCode: 'BR01' },
+        { warehouseId: 'WH-203', warehouseName: '', dataAreaId: 'BR02', showroomBranchCode: 'BR02' },
+        { warehouseId: 'WH-201', warehouseName: 'Branch 2 Sub A', dataAreaId: 'BR02', showroomBranchCode: 'BR02' },
+        { warehouseId: 'WH-204', warehouseName: 'Branch 2 Main', dataAreaId: 'BR02', showroomBranchCode: 'BR02', isPrimary: true },
+        { warehouseId: 'WH-202', warehouseName: 'Branch 2 Sub B', dataAreaId: 'BR02', showroomBranchCode: 'BR02' },
       ];
 
-      const sorted = sortWarehouseOptionsForBranch('gi06', items);
-      expect(sorted.map((w) => w.warehouseId)).toEqual(['63004', '63001', '63002', '63003']);
-      // ตัวที่ไม่ได้ส่งชื่อมา ต้อง fallback จาก D365_WAREHOUSE_NAMES
-      expect(sorted.find((w) => w.warehouseId === '63003')?.warehouseName).toBe(
-        'EV7-FINANCE LEASE (AOT)'
-      );
-      expect(sorted.every((w) => w.isPrimary)).toBe(true);
+      const sorted = sortWarehouseOptionsForBranch('br02', items, 'WH-204');
+      expect(sorted.map((w) => w.warehouseId)).toEqual(['WH-204', 'WH-201', 'WH-202', 'WH-203']);
+      expect(sorted.find((w) => w.warehouseId === 'WH-203')?.warehouseName).toBe('WH-203');
+      expect(sorted[0].isPrimary).toBe(true);
+      expect(sorted[1].isPrimary).toBe(false);
     });
 
-    it('คืน array ว่างสำหรับสาขาที่ไม่มีข้อมูลคลัง', () => {
-      expect(
-        sortWarehouseOptionsForBranch('NO_BRANCH', [
-          { warehouseId: '62008', warehouseName: 'BangKhae' },
-        ])
-      ).toEqual([]);
+    it('หากยังไม่มี mapping showroomBranchCode เลย จะคืนทุกคลังโดยเรียง primaryWarehouseId ขึ้นก่อน', () => {
+      const items = [
+        { warehouseId: 'WH-302', warehouseName: 'Sub Warehouse', dataAreaId: 'BR03' },
+        { warehouseId: 'WH-301', warehouseName: 'Main Warehouse', dataAreaId: 'BR03' },
+      ];
+      const sorted = sortWarehouseOptionsForBranch('BR03', items, 'WH-301');
+      expect(sorted.map((w) => w.warehouseId)).toEqual(['WH-301', 'WH-302']);
+      expect(sorted[0].isPrimary).toBe(true);
     });
   });
 
-  describe('normalizeWarehouseId & isValidWarehouseId & getD365WarehouseForBranch', () => {
+  describe('normalizeWarehouseId & isValidWarehouseId', () => {
     it('ตรวจสอบและทำความสะอาดรหัสคลังได้ถูกต้อง', () => {
-      expect(normalizeWarehouseId(' 62008 ')).toBe('62008');
+      expect(normalizeWarehouseId(' WH-100 ')).toBe('WH-100');
       expect(normalizeWarehouseId(null)).toBe('');
-      expect(isValidWarehouseId('62008')).toBe(true);
+      expect(isValidWarehouseId('WH-100')).toBe(true);
       expect(isValidWarehouseId('WH_01-A')).toBe(true);
       expect(isValidWarehouseId('')).toBe(false);
       expect(isValidWarehouseId('A'.repeat(21))).toBe(false);
-      expect(isValidWarehouseId('62008 space')).toBe(false);
-      expect(getD365WarehouseForBranch('gi01')).toBe('62008');
+      expect(isValidWarehouseId('WH 100')).toBe(false);
     });
   });
 
@@ -108,17 +110,17 @@ describe('d365/warehouses', () => {
     it('deduplicates, trims, uppercases dataAreaId, and falls back warehouseName to warehouseId', () => {
       const normalized = normalizeD365WarehouseRows(
         [
-          { WarehouseId: ' 62900 ', WarehouseName: ' GI WAREHOUSE ', dataAreaId: 'gi01' },
-          { WarehouseId: '62900', WarehouseName: 'GI WAREHOUSE UPDATED', dataAreaId: 'GI01' },
-          { WarehouseId: '62008', WarehouseName: '   ', dataAreaId: 'gi01' },
-          { WarehouseId: '', WarehouseName: 'Empty ID', dataAreaId: 'GI01' },
+          { WarehouseId: ' WH-900 ', WarehouseName: ' CENTRAL WAREHOUSE ', dataAreaId: 'br01' },
+          { WarehouseId: 'WH-900', WarehouseName: 'CENTRAL WAREHOUSE UPDATED', dataAreaId: 'BR01' },
+          { WarehouseId: 'WH-100', WarehouseName: '   ', dataAreaId: 'br01' },
+          { WarehouseId: '', WarehouseName: 'Empty ID', dataAreaId: 'BR01' },
         ],
-        'gi01'
+        'br01'
       );
 
       expect(normalized).toEqual([
-        { warehouseId: '62008', warehouseName: '62008', dataAreaId: 'GI01' },
-        { warehouseId: '62900', warehouseName: 'GI WAREHOUSE UPDATED', dataAreaId: 'GI01' },
+        { warehouseId: 'WH-100', warehouseName: 'WH-100', dataAreaId: 'BR01' },
+        { warehouseId: 'WH-900', warehouseName: 'CENTRAL WAREHOUSE UPDATED', dataAreaId: 'BR01' },
       ]);
     });
   });
