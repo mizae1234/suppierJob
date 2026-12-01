@@ -5,12 +5,14 @@ import {
   AlertCircle,
   AlertTriangle,
   Building2,
+  Car,
   Check,
   CheckCircle2,
   FileText,
   Globe,
   Hash,
   Info,
+  KeyRound,
   Loader2,
   Search,
   ShieldCheck,
@@ -112,7 +114,7 @@ function AddSoldVehicleModalBody({
     const allOption: DropdownOption = {
       value: 'ALL',
       label: 'ทุกสาขา (ค้นหาอัตโนมัติ)',
-      sublabel: 'ค้นหาข้ามทุกบริษัทในเครือ GI / GI01–GI12',
+      sublabel: 'ค้นหาข้ามทุกบริษัทในเครือ',
       icon: Globe,
     };
     const branchOpts: DropdownOption[] = sortedBranches.map((b) => ({
@@ -281,10 +283,10 @@ function AddSoldVehicleModalBody({
       return;
     }
 
-    // Option A: บังคับยืนยันจาก D365 เป็นหลัก เว้นแต่ D365 ล่ม (Emergency Fallback) หรือ MASTER/ADMIN เปิดโหมดคีย์มือ
+    // บังคับยืนยันจาก D365 เป็นหลัก เว้นแต่ D365 ล่ม (Emergency Fallback) หรือ MASTER/ADMIN เปิดโหมดคีย์มือ
     if (!isVerifiedFromD365 && !isManualAllowed) {
       setErrorMsg(
-        'กรุณากด "ตรวจสอบจาก D365" เพื่อยืนยันใบขาย (SI) ก่อนเพิ่มรถลงรายการ'
+        'กรุณากด "ตรวจสอบ D365" เพื่อยืนยันใบขาย (SI) ก่อนเพิ่มรถลงรายการ'
       );
       return;
     }
@@ -337,26 +339,32 @@ function AddSoldVehicleModalBody({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-gray-100 overflow-hidden max-h-[92vh] flex flex-col"
+        className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-gray-100 overflow-hidden max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
       >
         {/* Header */}
         <div className="px-6 pt-5 pb-4 border-b border-gray-100 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
-              style={{ backgroundColor: `${theme.primary}14`, color: theme.primary }}
+              className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border"
+              style={{
+                backgroundColor: `${theme.primary}12`,
+                borderColor: `${theme.primary}30`,
+                color: theme.primary,
+              }}
             >
               <FileText className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base font-bold text-gray-900 leading-snug truncate">
+              <h3 className="text-base font-bold text-gray-900 leading-snug">
                 เพิ่มรถที่ขายแล้ว (ตรวจสอบ SI จาก D365)
               </h3>
-              <p className="text-xs text-gray-500 mt-0.5 truncate">
+              <p className="text-xs text-gray-500 mt-0.5 leading-snug">
                 {mode === 'CAR_WASH'
-                  ? 'กรอก VIN เพื่อดึงใบขายจาก D365 สำหรับสั่งล้างก่อนส่งมอบ'
-                  : 'กรอก VIN เพื่อดึงใบขายและชื่อลูกค้าจาก D365 สำหรับสไลด์ส่งมอบ'}
+                  ? 'ค้นหาเลขตัวถังจาก D365 เพื่อยืนยันใบขายสำหรับสั่งล้างก่อนส่งมอบ'
+                  : 'ค้นหาเลขตัวถังจาก D365 เพื่อยืนยันใบขายและชื่อลูกค้าสำหรับสไลด์ส่งมอบ'}
               </p>
             </div>
           </div>
@@ -370,344 +378,390 @@ function AddSoldVehicleModalBody({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4 overflow-y-auto">
-          {errorMsg && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {/* 1. Company / Branch Selector (D365 Company) */}
-          <div>
-            <label className="text-xs font-bold text-gray-800 mb-1.5 flex items-center justify-between">
-              <span className="flex items-center gap-1">
-                <span>1. บริษัท / สาขาที่ออกใบขาย (Company)</span>
-                <span className="text-red-500">*</span>
-              </span>
-              <span className="text-[10px] font-semibold text-gray-500">
-                {selectedCompany === 'ALL' ? 'ค้นหาข้ามทุกบริษัท' : `ค้นหาตรง ${selectedCompany}`}
-              </span>
-            </label>
-            <CustomDropdown
-              value={selectedCompany}
-              onChange={handleCompanyChange}
-              options={companyOptions}
-              icon={Building2}
-              dropdownWidth="w-full"
-              placeholder="เลือกบริษัท / สาขา"
-              buttonClassName="bg-white font-semibold"
-            />
-          </div>
-
-          {/* 2. VIN + D365 Lookup */}
-          <div>
-            <label className="text-xs font-bold text-gray-800 mb-1.5 flex items-center justify-between">
-              <span className="flex items-center gap-1">
-                <span>2. เลขตัวถัง (VIN / SerialId)</span>
-                <span className="text-red-500">*</span>
-              </span>
-              {vin.trim().length > 0 && (
-                <span className="font-mono text-[10px] font-medium text-gray-400">
-                  {vin.trim().length} / 17 ตัวอักษร
-                </span>
-              )}
-            </label>
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 min-w-0">
-                <Hash className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={vin}
-                  onChange={(e) => handleVinChange(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !isVerifiedFromD365) {
-                      e.preventDefault();
-                      void handleLookupD365();
-                    }
-                  }}
-                  placeholder="กรอกเลขตัวถัง 17 หลัก เช่น LMGMB..."
-                  className="w-full h-11 pl-10 pr-3 rounded-xl border-2 border-emerald-600/70 text-sm font-mono font-bold text-gray-900 focus:outline-none focus:ring-4 focus:ring-emerald-500/15 focus:border-[#0f5238] bg-white transition-all placeholder:font-sans placeholder:font-normal placeholder:text-gray-400"
-                  autoFocus
-                />
-              </div>
-              <button
-                type="button"
-                disabled={lookupState.kind === 'LOADING' || vin.trim().length < 3}
-                onClick={() => void handleLookupD365()}
-                className="h-11 px-3.5 rounded-xl text-xs font-bold text-white shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-all hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
-                style={{ backgroundColor: theme.primary }}
-              >
-                {lookupState.kind === 'LOADING' ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>กำลังค้นหา...</span>
-                  </>
-                ) : (
-                  <>
-                    <Search className="w-3.5 h-3.5" />
-                    <span>ตรวจสอบ D365</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {matchedVehicle?.activeJob && (
-              <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 flex items-center gap-1.5 text-[11px] text-amber-800">
-                <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                <span className="truncate">
-                  รถคันนี้ติดงานอยู่ (ใบงาน {matchedVehicle.activeJob.jobNumber})
-                </span>
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          {/* Scrollable Body */}
+          <div className="p-5 flex flex-col gap-3.5 overflow-y-auto">
+            {errorMsg && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                <span>{errorMsg}</span>
               </div>
             )}
-          </div>
 
-          {/* D365 Verification Result Box */}
-          {lookupState.kind === 'FOUND' && activeD365Invoice && (
-            <div className="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-col gap-2 text-xs">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 font-bold text-emerald-900">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>ยืนยันใบขายจาก D365 แล้ว</span>
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-700 text-white font-mono text-[10px] font-bold">
-                  <Building2 className="w-3 h-3" />
-                  {activeD365Invoice.company}
-                </span>
+            {/* 1. Unified D365 Lookup Card (Company + VIN) */}
+            <div className="p-4 rounded-2xl bg-gray-50/90 border border-gray-200/80 flex flex-col gap-3.5">
+              {/* Step 1: Company */}
+              <div>
+                <label className="text-xs font-bold text-gray-800 mb-1.5 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className="w-4 h-4 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: theme.primary }}
+                    >
+                      1
+                    </span>
+                    <span>บริษัท / สาขาที่ออกใบขาย (Company)</span>
+                    <span className="text-red-500">*</span>
+                  </span>
+                  <span className="text-[10px] font-semibold text-gray-500 bg-white px-2 py-0.5 rounded-md border border-gray-200/80 shrink-0">
+                    {selectedCompany === 'ALL' ? 'ค้นหาทุกสาขา' : `ค้นหาตรง ${selectedCompany}`}
+                  </span>
+                </label>
+                <CustomDropdown
+                  value={selectedCompany}
+                  onChange={handleCompanyChange}
+                  options={companyOptions}
+                  icon={Building2}
+                  dropdownWidth="w-full"
+                  placeholder="เลือกบริษัท / สาขา"
+                  buttonClassName="bg-white font-semibold"
+                />
               </div>
 
-              {lookupState.invoices.length > 1 && (
-                <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                  <span className="text-[10px] font-semibold text-emerald-800">เลือกใบขาย:</span>
-                  {lookupState.invoices.map((inv) => {
-                    const isPicked = inv.invoiceId === activeD365Invoice.invoiceId;
-                    return (
-                      <button
-                        key={inv.invoiceId}
-                        type="button"
-                        onClick={() => {
-                          setLookupState({
-                            ...lookupState,
-                            selectedInvoiceId: inv.invoiceId,
-                          });
-                          applySelectedInvoice(inv);
-                        }}
-                        className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border transition-colors cursor-pointer ${
-                          isPicked
-                            ? 'bg-emerald-700 text-white border-emerald-700'
-                            : 'bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-100'
-                        }`}
-                      >
-                        {inv.invoiceId} ({inv.invoiceDate || '-'})
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              {/* Step 2: VIN + Lookup Button */}
+              <div>
+                <label className="text-xs font-bold text-gray-800 mb-1.5 flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className="w-4 h-4 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: theme.primary }}
+                    >
+                      2
+                    </span>
+                    <span>เลขตัวถัง (VIN / SerialId)</span>
+                    <span className="text-red-500">*</span>
+                  </span>
+                  {vin.trim().length > 0 && (
+                    <span className="font-mono text-[10px] font-semibold text-gray-500 tabular-nums">
+                      {vin.trim().length} / 17 ตัวอักษร
+                    </span>
+                  )}
+                </label>
 
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-emerald-950 bg-white/80 rounded-xl p-2.5 border border-emerald-100">
-                <div>
-                  <span className="text-gray-500">เลขใบขาย (SI):</span>{' '}
-                  <strong className="font-mono">{activeD365Invoice.invoiceId}</strong>
-                </div>
-                <div>
-                  <span className="text-gray-500">วันที่ขาย:</span>{' '}
-                  <strong className="font-mono">{activeD365Invoice.invoiceDate || '-'}</strong>
-                </div>
-                {activeD365Invoice.salesId && (
-                  <div>
-                    <span className="text-gray-500">Sales Order:</span>{' '}
-                    <strong className="font-mono">{activeD365Invoice.salesId}</strong>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1 min-w-0">
+                    <Hash className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={vin}
+                      onChange={(e) => handleVinChange(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !isVerifiedFromD365) {
+                          e.preventDefault();
+                          void handleLookupD365();
+                        }
+                      }}
+                      placeholder="กรอกเลขตัวถัง 17 หลัก เช่น LMGMB..."
+                      className="w-full h-10 pl-9 pr-3 rounded-xl border border-gray-300 text-xs sm:text-sm font-mono font-bold text-gray-900 focus:outline-none focus:ring-3 focus:ring-emerald-500/15 focus:border-[#0f5238] bg-white transition-all placeholder:font-sans placeholder:font-normal placeholder:text-gray-400"
+                      autoFocus
+                    />
                   </div>
-                )}
-                {activeD365Invoice.warehouseId && (
-                  <div>
-                    <span className="text-gray-500">คลังเดิม:</span>{' '}
-                    <strong className="font-mono">{activeD365Invoice.warehouseId}</strong>
-                  </div>
-                )}
-                {activeD365Invoice.custName && (
-                  <div className="col-span-2 flex items-start gap-1 pt-0.5 border-t border-emerald-100/80 mt-0.5">
-                    <User className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
-                    <span className="min-w-0">
-                      <span className="text-gray-500">ลูกค้า:</span>{' '}
-                      <strong className="text-gray-900">{activeD365Invoice.custName}</strong>
-                      {mode === 'VEHICLE_SLIDE' && (
-                        <span className="ml-1 text-[10px] font-semibold text-emerald-700">
-                          (เติมชื่อผู้ติดต่ออัตโนมัติ)
-                        </span>
-                      )}
+                  <button
+                    type="button"
+                    disabled={lookupState.kind === 'LOADING' || vin.trim().length < 3}
+                    onClick={() => void handleLookupD365()}
+                    className="h-10 px-4 rounded-xl text-xs font-bold text-white shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-all hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                    style={{ backgroundColor: theme.primary }}
+                  >
+                    {lookupState.kind === 'LOADING' ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>กำลังค้นหา...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Search className="w-3.5 h-3.5" />
+                        <span>ตรวจสอบ D365</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {matchedVehicle?.activeJob && (
+                  <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 flex items-center gap-1.5 text-[11px] text-amber-800">
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span className="truncate">
+                      รถคันนี้ติดงานอยู่ (ใบงาน {matchedVehicle.activeJob.jobNumber})
                     </span>
                   </div>
                 )}
-                {activeD365Invoice.itemName && (
-                  <div className="col-span-2 text-gray-700 truncate">
-                    <span className="text-gray-500">รุ่นรถ:</span>{' '}
-                    <strong>{activeD365Invoice.itemName}</strong>
+              </div>
+            </div>
+
+            {/* 2. D365 Verification Result Card (FOUND) */}
+            {lookupState.kind === 'FOUND' && activeD365Invoice && (
+              <div className="p-4 rounded-2xl bg-[#f4f9f5] border border-emerald-900/15 flex flex-col gap-3 text-xs">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-emerald-900">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>ยืนยันใบขายจาก D365 แล้ว</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0f5238] text-white font-mono text-[10px] font-bold">
+                    <Building2 className="w-3 h-3" />
+                    {activeD365Invoice.company}
+                  </span>
+                </div>
+
+                {lookupState.invoices.length > 1 && (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-semibold text-emerald-800">เลือกใบขาย:</span>
+                    {lookupState.invoices.map((inv) => {
+                      const isPicked = inv.invoiceId === activeD365Invoice.invoiceId;
+                      return (
+                        <button
+                          key={inv.invoiceId}
+                          type="button"
+                          onClick={() => {
+                            setLookupState({
+                              ...lookupState,
+                              selectedInvoiceId: inv.invoiceId,
+                            });
+                            applySelectedInvoice(inv);
+                          }}
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border transition-colors cursor-pointer ${
+                            isPicked
+                              ? 'bg-[#0f5238] text-white border-[#0f5238]'
+                              : 'bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-100'
+                          }`}
+                        >
+                          {inv.invoiceId} ({inv.invoiceDate || '-'})
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5 text-[11px] bg-white rounded-xl p-3 border border-emerald-900/10">
+                  <div>
+                    <span className="block text-[10px] font-semibold text-gray-400">
+                      เลขที่ใบขาย (SI No.)
+                    </span>
+                    <strong className="font-mono text-xs text-[#0f5238]">
+                      {activeD365Invoice.invoiceId}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-semibold text-gray-400">
+                      วันที่ออกใบขาย
+                    </span>
+                    <strong className="font-mono text-xs text-gray-900">
+                      {activeD365Invoice.invoiceDate || '-'}
+                    </strong>
+                  </div>
+                  {activeD365Invoice.salesId && (
+                    <div>
+                      <span className="block text-[10px] font-semibold text-gray-400">
+                        Sales Order
+                      </span>
+                      <strong className="font-mono text-xs text-gray-800">
+                        {activeD365Invoice.salesId}
+                      </strong>
+                    </div>
+                  )}
+                  {activeD365Invoice.warehouseId && (
+                    <div>
+                      <span className="block text-[10px] font-semibold text-gray-400">
+                        คลังเดิมใน D365
+                      </span>
+                      <strong className="font-mono text-xs text-gray-800">
+                        {activeD365Invoice.warehouseId}
+                      </strong>
+                    </div>
+                  )}
+                  {activeD365Invoice.custName && (
+                    <div className="col-span-2 pt-2 border-t border-gray-100 flex items-start gap-2">
+                      <User className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-[10px] font-semibold text-gray-400 leading-none mb-0.5">
+                          ชื่อลูกค้า
+                          {mode === 'VEHICLE_SLIDE' ? ' (เติมชื่อผู้ติดต่ออัตโนมัติ)' : ''}
+                        </span>
+                        <strong className="text-xs text-gray-900 break-words">
+                          {activeD365Invoice.custName}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+                  {(activeD365Invoice.itemName || activeD365Invoice.model) && (
+                    <div className="col-span-2 pt-2 border-t border-gray-100 flex items-start gap-2">
+                      <Car className="w-3.5 h-3.5 text-gray-400 shrink-0 mt-0.5" />
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-[10px] font-semibold text-gray-400 leading-none mb-0.5">
+                          รุ่นรถ / สี
+                        </span>
+                        <strong className="text-xs text-gray-800 break-words">
+                          {activeD365Invoice.itemName || activeD365Invoice.model}
+                          {activeD365Invoice.color && !activeD365Invoice.itemName
+                            ? ` · ${activeD365Invoice.color}`
+                            : ''}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Status Alerts (CREDIT_NOTE / NOT_FOUND / UNAVAILABLE) */}
+            {lookupState.kind === 'CREDIT_NOTE_ONLY' && (
+              <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div className="space-y-1.5 flex-1">
+                  <p className="font-bold">ใบขายถูกยกเลิก / เป็นใบลดหนี้ (Credit Note)</p>
+                  <p className="text-[11px] leading-relaxed">{lookupState.message}</p>
+                  {!lookupState.searchedAll && (
+                    <button
+                      type="button"
+                      onClick={() => void handleLookupD365({ forceSearchAll: true })}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-red-100/70 border border-red-300 text-[11px] font-bold text-red-800 transition-colors cursor-pointer"
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      <span>ลองค้นหาข้ามทุกสาขา</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {lookupState.kind === 'NOT_FOUND' && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-1.5 flex-1">
+                  <p className="font-bold">ไม่พบข้อมูลใบขายใน D365</p>
+                  <p className="text-[11px] leading-relaxed">{lookupState.message}</p>
+                  {!lookupState.searchedAll && (
+                    <button
+                      type="button"
+                      onClick={() => void handleLookupD365({ forceSearchAll: true })}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100/70 border border-amber-300 text-[11px] font-bold text-amber-900 transition-colors cursor-pointer"
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      <span>ลองค้นหาข้ามทุกสาขา</span>
+                    </button>
+                  )}
+                  {!canAdminOverride && lookupState.searchedAll && (
+                    <p className="text-[11px] font-semibold text-amber-800">
+                      กรุณาตรวจสอบเลขตัวถังอีกครั้ง หรือติดต่อ Admin / Master หากต้องคีย์เลข SI เอง
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {lookupState.kind === 'UNAVAILABLE' && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-bold">โหมดสำรองฉุกเฉิน (เชื่อมต่อ D365 ไม่ได้ชั่วคราว)</p>
+                  <p className="text-[11px] leading-relaxed">{lookupState.message}</p>
+                </div>
+              </div>
+            )}
+
+            {/* 3. Sales Invoice (SI No.) — shown when not yet verified from D365 */}
+            {!isVerifiedFromD365 && (
+              <div className="p-4 rounded-2xl bg-white border border-gray-200/80 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <label className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                    <span
+                      className="w-4 h-4 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: isManualAllowed ? '#d97706' : '#9ca3af' }}
+                    >
+                      3
+                    </span>
+                    <span>เลขที่ใบขาย (SI No.)</span>
+                    <span className="text-red-500">*</span>
+                  </label>
+
+                  <div className="flex items-center gap-1.5">
+                    {isEmergencyFallback ? (
+                      <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                        โหมดสำรองฉุกเฉิน
+                      </span>
+                    ) : canAdminOverride ? (
+                      <button
+                        type="button"
+                        onClick={() => setManualOverrideEnabled((prev) => !prev)}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                          manualOverrideEnabled
+                            ? 'bg-amber-600 text-white border-amber-600'
+                            : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+                        }`}
+                        title={`สิทธิ์ ${currentRole}: เปิดกรอกเลข SI เองโดยไม่รอผลจาก D365`}
+                      >
+                        <KeyRound className="w-3 h-3" />
+                        <span>{manualOverrideEnabled ? 'กำลังกรอกมือ (ปิด)' : 'กรอก SI เอง'}</span>
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                        รอตรวจสอบจาก D365
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="relative">
+                  <FileText className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={siNumber}
+                    maxLength={SI_NUMBER_MAX_LENGTH}
+                    readOnly={!isManualAllowed}
+                    onChange={(e) => {
+                      if (!isManualAllowed) return;
+                      setSiNumber(e.target.value);
+                      setErrorMsg('');
+                    }}
+                    placeholder={
+                      isManualAllowed
+                        ? 'กรอกเลขที่ใบขาย เช่น SI25000014'
+                        : 'จะถูกเติมอัตโนมัติหลังกด "ตรวจสอบ D365"'
+                    }
+                    className={`w-full h-10 pl-9 pr-3 rounded-xl border text-xs sm:text-sm font-mono font-bold transition-all placeholder:font-sans placeholder:font-normal placeholder:text-gray-400 ${
+                      isManualAllowed
+                        ? 'border-amber-400 bg-white text-gray-900 focus:outline-none focus:ring-3 focus:ring-amber-500/15 focus:border-amber-600'
+                        : 'border-gray-200 bg-gray-50 text-gray-500 cursor-not-allowed'
+                    }`}
+                  />
+                </div>
+
+                {matchedVehicle && !matchedVehicle.activeJob && (
+                  <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50/80 border border-emerald-200/70 flex items-center gap-1.5 text-[11px] text-emerald-800">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="truncate">
+                      พบประวัติรถในระบบ: <strong>{matchedVehicle.model}</strong>
+                      {matchedVehicle.color ? ` · ${matchedVehicle.color}` : ''}
+                    </span>
                   </div>
                 )}
               </div>
-            </div>
-          )}
-
-          {lookupState.kind === 'CREDIT_NOTE_ONLY' && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-              <div className="space-y-1.5 flex-1">
-                <p className="font-bold">ใบขายถูกยกเลิก / เป็นใบลดหนี้ (Credit Note)</p>
-                <p className="text-[11px] leading-relaxed">{lookupState.message}</p>
-                {!lookupState.searchedAll && (
-                  <button
-                    type="button"
-                    onClick={() => void handleLookupD365({ forceSearchAll: true })}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-red-100/70 border border-red-300 text-[11px] font-bold text-red-800 transition-colors cursor-pointer"
-                  >
-                    <Globe className="w-3.5 h-3.5" />
-                    <span>ลองค้นหาข้ามทุกสาขา (GI, GI01–GI12)</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {lookupState.kind === 'NOT_FOUND' && (
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div className="space-y-1.5 flex-1">
-                <p className="font-bold">ไม่พบข้อมูลใบขายใน D365</p>
-                <p className="text-[11px] leading-relaxed">{lookupState.message}</p>
-                {!lookupState.searchedAll && (
-                  <button
-                    type="button"
-                    onClick={() => void handleLookupD365({ forceSearchAll: true })}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100/70 border border-amber-300 text-[11px] font-bold text-amber-900 transition-colors cursor-pointer"
-                  >
-                    <Globe className="w-3.5 h-3.5" />
-                    <span>ลองค้นหาข้ามทุกสาขา (GI, GI01–GI12)</span>
-                  </button>
-                )}
-                {!canAdminOverride && lookupState.searchedAll && (
-                  <p className="text-[11px] font-semibold text-amber-800">
-                    กรุณาตรวจสอบเลขตัวถังอีกครั้ง หรือติดต่อ Admin / Master หากต้องคีย์เลข SI เอง
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-
-          {lookupState.kind === 'UNAVAILABLE' && (
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="font-bold">โหมดสำรองฉุกเฉิน (เชื่อมต่อ D365 ไม่ได้ชั่วคราว)</p>
-                <p className="text-[11px] leading-relaxed">{lookupState.message}</p>
-              </div>
-            </div>
-          )}
-
-          {/* Admin/Master Override Toggle (Option A) */}
-          {canAdminOverride && !isVerifiedFromD365 && !isEmergencyFallback && (
-            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-[11px]">
-              <span className="text-gray-600 font-medium">
-                สิทธิ์ {currentRole}: กรอกเลข SI เองโดยไม่รอผลจาก D365
-              </span>
-              <button
-                type="button"
-                onClick={() => setManualOverrideEnabled((prev) => !prev)}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer ${
-                  manualOverrideEnabled
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                {manualOverrideEnabled ? 'กำลังใช้โหมดกรอกมือ' : 'เปิดกรอกมือ'}
-              </button>
-            </div>
-          )}
-
-          {/* 3. Sales Invoice (SI No.) */}
-          <div>
-            <label className="text-xs font-bold text-gray-800 mb-1.5 flex items-center justify-between">
-              <span className="flex items-center gap-1">
-                <span>3. เลขที่ใบขาย (SI No.)</span>
-                <span className="text-red-500">*</span>
-              </span>
-              {isVerifiedFromD365 ? (
-                <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  ดึงอัตโนมัติจาก D365
-                </span>
-              ) : isManualAllowed ? (
-                <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                  โหมดกรอกมือสำรอง
-                </span>
-              ) : (
-                <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
-                  รอตรวจสอบจาก D365
-                </span>
-              )}
-            </label>
-            <div className="relative">
-              <FileText className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={siNumber}
-                maxLength={SI_NUMBER_MAX_LENGTH}
-                readOnly={!isManualAllowed}
-                onChange={(e) => {
-                  if (!isManualAllowed) return;
-                  setSiNumber(e.target.value);
-                  setErrorMsg('');
-                }}
-                placeholder={
-                  isManualAllowed
-                    ? 'กรอกเลขที่ใบขาย เช่น SI25000014'
-                    : 'จะถูกเติมอัตโนมัติหลังกด "ตรวจสอบ D365"'
-                }
-                className={`w-full h-11 pl-10 pr-3.5 rounded-xl border text-sm font-mono font-bold transition-all placeholder:font-sans placeholder:font-normal placeholder:text-gray-400 ${
-                  isVerifiedFromD365
-                    ? 'border-emerald-300 bg-emerald-50/40 text-emerald-950'
-                    : isManualAllowed
-                      ? 'border-amber-400 bg-white text-gray-900 focus:outline-none focus:ring-4 focus:ring-amber-500/15 focus:border-amber-600'
-                      : 'border-gray-200 bg-gray-50 text-gray-500 cursor-not-allowed'
-                }`}
-              />
-            </div>
-
-            {matchedVehicle && !matchedVehicle.activeJob && !isVerifiedFromD365 && (
-              <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50/80 border border-emerald-200/70 flex items-center gap-1.5 text-[11px] text-emerald-800">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span className="truncate">
-                  พบประวัติรถในระบบ: <strong>{matchedVehicle.model}</strong>
-                  {matchedVehicle.color ? ` · ${matchedVehicle.color}` : ''}
-                </span>
-              </div>
             )}
+
+            {/* Compact Subtle Note */}
+            <div className="px-1 flex items-start gap-2 text-[11px] text-gray-500 leading-relaxed">
+              <Info className="w-3.5 h-3.5 text-gray-400 shrink-0 mt-0.5" />
+              <span>
+                ระบบจะบันทึกสาขาผู้ออกบิลขายจาก D365 เพื่อให้เปิด PO ถูกบริษัท และข้ามการโอนคลัง (Transfer Journal) อัตโนมัติ
+              </span>
+            </div>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-blue-50/60 border border-blue-100 text-[11px] text-blue-900 flex items-start gap-2">
-            <Info className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
-            <span>
-              รถที่ขายแล้วจะบันทึกสาขาผู้ออกบิลขายจาก D365 เพื่อให้เปิด PO ถูกบริษัท และข้ามการโอนคลัง (Transfer Journal) อัตโนมัติ
-            </span>
-          </div>
-
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+          {/* Sticky Footer Actions */}
+          <div className="px-5 py-4 border-t border-gray-100 bg-gray-50/60 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+              className="px-5 py-2.5 rounded-xl border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={!canSubmit}
-              className="px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-sm flex items-center gap-1.5 transition-all cursor-pointer hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed"
+              className="px-6 py-2.5 rounded-xl text-xs font-bold text-white shadow-sm flex items-center gap-1.5 transition-all cursor-pointer hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed"
               style={{ backgroundColor: theme.primary }}
             >
-              <Check className="w-3.5 h-3.5" />
+              <Check className="w-4 h-4" />
               <span>{actionLabel}</span>
             </button>
           </div>
