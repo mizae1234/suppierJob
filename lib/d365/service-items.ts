@@ -35,6 +35,26 @@ export const D365_SERVICE_ITEMS = {
   },
 } as const;
 
+/** คำอธิบายหมวดบัญชี (Expense Account / Description) ใน D365 แยกตามประเภทงานและแผนก */
+export const D365_SERVICE_ITEM_DESCRIPTIONS = {
+  VEHICLE_SLIDE: {
+    STORE: 'Delivery to store',
+    SALES: 'Delivery to customer',
+    MARKETING: 'Booth expenses',
+    SERVICE: 'Delivery to customer',
+  },
+  CAR_WASH: {
+    SALES: 'Cost of goods sold - other',
+    MARKETING: 'Booth expenses',
+    SERVICE: 'Cost of service',
+  },
+  WINDOW_FILM: {
+    SALES: 'Accrued other expenses',
+    MARKETING: 'Accrued other expenses',
+    SERVICE: 'Cost of service',
+  },
+} as const;
+
 export const COST_CENTER_META: Record<
   JobCostCenter,
   {
@@ -113,12 +133,15 @@ export function isValidCostCenterForJobType(jobType: string, costCenter?: string
 
 export function getCostCenterOptionsForJobType(jobType: string): CostCenterOption[] {
   const map = D365_SERVICE_ITEMS[jobType as keyof typeof D365_SERVICE_ITEMS];
+  const descMap = D365_SERVICE_ITEM_DESCRIPTIONS[
+    jobType as keyof typeof D365_SERVICE_ITEM_DESCRIPTIONS
+  ] as Record<string, string> | undefined;
   if (!map) return [];
   return (Object.entries(map) as Array<[JobCostCenter, string]>).map(([code, itemNumber]) => ({
     value: code,
     label: COST_CENTER_META[code].label,
     shortLabel: COST_CENTER_META[code].shortLabel,
-    description: COST_CENTER_META[code].description,
+    description: descMap?.[code] || COST_CENTER_META[code].description,
     itemNumber,
   }));
 }
