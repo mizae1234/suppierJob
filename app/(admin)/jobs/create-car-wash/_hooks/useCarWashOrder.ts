@@ -346,6 +346,9 @@ export function useCarWashOrder() {
       remarks: '',
       isSoldVehicle: true,
       siNumber: cleanSi,
+      d365SiteId: data.d365SiteId || existing?.d365SiteId || undefined,
+      d365WarehouseId: data.d365WarehouseId || existing?.d365WarehouseId || undefined,
+      d365ItemId: data.d365ItemId || existing?.d365ItemId || undefined,
     };
 
     setSelectedItems(prev => [newItem, ...prev]);
@@ -467,6 +470,9 @@ export function useCarWashOrder() {
             remarks: combinedRemarks,
             isCustomServiceVehicle: it.isCustomServiceVehicle,
             siNumber: it.siNumber,
+            d365SiteId: it.d365SiteId,
+            d365WarehouseId: it.d365WarehouseId,
+            d365ItemId: it.d365ItemId,
           };
         }),
         requestedBy,

@@ -96,8 +96,13 @@ export function useVehicleSelection({
       } else {
         const sold = soldVehicleMap[vin];
         if (sold) {
-          const fallbackBranchId = activeBranchId || currentBranchId || authUserBranchId || '';
-          const fallbackBranch = branches.find((b) => b.id === fallbackBranchId);
+          const siteCode = (sold.d365SiteId || '').trim().toUpperCase();
+          const ownerBranch = siteCode
+            ? branches.find((b) => b.code.trim().toUpperCase() === siteCode)
+            : undefined;
+          const fallbackBranchId = ownerBranch?.id || activeBranchId || currentBranchId || authUserBranchId || '';
+          const fallbackBranch = ownerBranch || branches.find((b) => b.id === fallbackBranchId);
+          const resolvedCode = fallbackBranch?.code || siteCode || '';
           result.push({
             vin: sold.vin,
             model: sold.model || 'รถใหม่ (ขายแล้ว)',
@@ -105,10 +110,15 @@ export function useVehicleSelection({
             licensePlate: sold.licensePlate,
             vehicleType: 'SOLD_NEW_CAR',
             companyId: fallbackBranch?.companyId || '',
-            companyCode: 'EV7',
+            companyCode: resolvedCode === 'GI06' || resolvedCode.startsWith('EV7') ? 'EV7' : 'GI',
             currentBranchId: fallbackBranchId,
-            currentBranchCode: fallbackBranch?.code || '',
-            currentBranchName: fallbackBranch?.name || '',
+            currentBranchCode: resolvedCode,
+            currentBranchName: fallbackBranch?.name || resolvedCode,
+            ownerBranchId: ownerBranch?.id,
+            ownerBranchCode: siteCode || undefined,
+            d365SiteId: siteCode || undefined,
+            d365WarehouseId: sold.d365WarehouseId || undefined,
+            d365ItemId: sold.d365ItemId || undefined,
             status: 'OUT_OF_STOCK',
           });
         }
@@ -387,6 +397,10 @@ export function useVehicleSelection({
           model: data.model?.trim() || existing?.model || 'รถใหม่ (ขายแล้ว)',
           color: data.color?.trim() || existing?.color || 'ไม่ระบุสี',
           licensePlate: data.licensePlate?.trim() || existing?.licensePlate || undefined,
+          d365SiteId: data.d365SiteId?.trim().toUpperCase() || existing?.d365SiteId || undefined,
+          d365WarehouseId: data.d365WarehouseId?.trim() || existing?.d365WarehouseId || undefined,
+          d365ItemId: data.d365ItemId?.trim() || existing?.d365ItemId || undefined,
+          salesCustomerName: data.custName?.trim() || undefined,
         },
       }));
       setSelectedVins((prev) => [...prev, cleanVin]);

@@ -24,6 +24,8 @@ import {
 } from '@/lib/slide-pricing';
 import { createJobSchema, parseBody } from '@/lib/validation';
 import { appendSiToText, formatSiTag, normalizeSiNumber } from '@/lib/sales-invoice-ref';
+import { isD365Configured } from '@/lib/d365/client';
+import { lookupD365SalesInvoiceBySerial } from '@/lib/d365/sales-invoice';
 
 /** เพดานจำนวนงานเมื่อไม่ส่ง page (กันหน่วยความจำ/response ใหญ่เกิน) */
 const MAX_UNPAGED_JOBS = 5000;
@@ -374,12 +376,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(await buildBusyConflictBody(busy, prisma), { status: 409 });
     }
 
-    // ─── รวบรวมเลขที่ใบขาย (SI) ที่แนบมากับแต่ละ VIN (ใช้ยืนยันกรณีรถถูกตัดสต็อก/ขายออกใน D365 แล้ว) ───
+    // ─── รวบรวมเลขที่ใบขาย (SI) และข้อมูล D365 ที่แนบมากับแต่ละ VIN (ใช้ยืนยันกรณีรถถูกตัดสต็อก/ขายออกใน D365 แล้ว) ───
     const siByVin = new Map<string, string>();
+    const soldD365MetaByVin = new Map<
+      string,
+      { d365SiteId?: string; d365WarehouseId?: string; d365ItemId?: string }
+    >();
     if (body.jobType === 'CAR_WASH') {
       for (const it of body.items) {
+        const vinKey = it.vin.trim().toUpperCase();
         const si = normalizeSiNumber(it.siNumber);
-        if (si) siByVin.set(it.vin.trim().toUpperCase(), si);
+        if (si) siByVin.set(vinKey, si);
+        if (it.d365SiteId || it.d365WarehouseId || it.d365ItemId) {
+          soldD365MetaByVin.set(vinKey, {
+            d365SiteId: it.d365SiteId?.trim().toUpperCase() || undefined,
+            d365WarehouseId: it.d365WarehouseId?.trim() || undefined,
+            d365ItemId: it.d365ItemId?.trim() || undefined,
+          });
+        }
       }
     } else if (body.jobType === 'VEHICLE_SLIDE') {
       const jobLevelSi = normalizeSiNumber(body.siNumber);
@@ -389,8 +403,16 @@ export async function POST(request: NextRequest) {
         }
       }
       for (const sold of body.soldVehicleItems || []) {
+        const vinKey = sold.vin.trim().toUpperCase();
         const si = normalizeSiNumber(sold.siNumber);
-        if (si) siByVin.set(sold.vin.trim().toUpperCase(), si);
+        if (si) siByVin.set(vinKey, si);
+        if (sold.d365SiteId || sold.d365WarehouseId || sold.d365ItemId) {
+          soldD365MetaByVin.set(vinKey, {
+            d365SiteId: sold.d365SiteId?.trim().toUpperCase() || undefined,
+            d365WarehouseId: sold.d365WarehouseId?.trim() || undefined,
+            d365ItemId: sold.d365ItemId?.trim() || undefined,
+          });
+        }
       }
     }
 
@@ -409,6 +431,63 @@ export async function POST(request: NextRequest) {
       );
       if (unjustifiedOutOfStock.length > 0) {
         return NextResponse.json(buildOutOfStockBody(unjustifiedOutOfStock), { status: 409 });
+      }
+    }
+
+    // ─── Option A (Strict with Emergency Fallback): ยืนยันเลข SI กับ D365 getInvoiceBySerial สำหรับสิทธิ์ BRANCH ───
+    // (MASTER / ADMIN สามารถ override คีย์มือได้ และหาก D365 ล่ม/Timeout จะ fallback ให้สั่งงานได้ตามปกติ)
+    if (!isServiceWash && siByVin.size > 0 && user.role === 'BRANCH' && isD365Configured()) {
+      const allBranchCodes = (
+        await prisma.branch.findMany({ select: { code: true }, orderBy: { code: 'asc' } })
+      )
+        .map((b) => b.code.trim().toUpperCase())
+        .filter(Boolean);
+
+      for (const [vinKey, providedSi] of siByVin.entries()) {
+        try {
+          const hintedCompany = soldD365MetaByVin.get(vinKey)?.d365SiteId || user.branchCode || null;
+          const lookup = await lookupD365SalesInvoiceBySerial({
+            serialId: vinKey,
+            preferredCompany: hintedCompany,
+            companies: allBranchCodes,
+            searchAllCompanies: true,
+          });
+
+          if (!lookup.found || lookup.allSalesInvoices.length === 0) {
+            return NextResponse.json(
+              {
+                error: `${lookup.message} — ไม่สามารถสร้างใบงานด้วยเลข SI ที่ไม่ผ่านการยืนยันจาก D365 ได้ (หากจำเป็นกรุณาติดต่อ Admin / Master)`,
+              },
+              { status: 400 }
+            );
+          }
+
+          const matchedInv = lookup.allSalesInvoices.find(
+            (inv) => inv.invoiceId.trim().toUpperCase() === providedSi.trim().toUpperCase()
+          );
+          if (!matchedInv) {
+            const validIds = lookup.allSalesInvoices.map((inv) => inv.invoiceId).join(', ');
+            return NextResponse.json(
+              {
+                error: `เลขที่ใบขาย (${providedSi}) ของรถ ${vinKey} ไม่ตรงกับข้อมูลใน D365 (เลขที่ถูกต้อง: ${validIds})`,
+              },
+              { status: 400 }
+            );
+          }
+
+          // ใช้ข้อมูลบริษัท/คลัง/รหัสสินค้าที่ยืนยันจาก D365 เป็นค่าหลัก เพื่อให้เปิด PO ถูกนิติบุคคลเสมอ
+          soldD365MetaByVin.set(vinKey, {
+            d365SiteId: matchedInv.company || soldD365MetaByVin.get(vinKey)?.d365SiteId,
+            d365WarehouseId: matchedInv.warehouseId || soldD365MetaByVin.get(vinKey)?.d365WarehouseId,
+            d365ItemId: matchedInv.itemId || soldD365MetaByVin.get(vinKey)?.d365ItemId,
+          });
+        } catch (d365Err) {
+          // Emergency Fallback: D365 ล่มหรือ Timeout → บันทึก log และอนุญาตให้ดำเนินการต่อด้วยเลข SI ที่ระบุ
+          console.warn(
+            `[POST /api/jobs] D365 getInvoiceBySerial unavailable for ${vinKey}, allowing emergency fallback:`,
+            d365Err
+          );
+        }
       }
     }
 
@@ -449,10 +528,11 @@ export async function POST(request: NextRequest) {
         if (itemsWithVin.length > 0) {
           const existingRows = await tx.vehicle.findMany({
             where: { vin: { in: itemsWithVin.map((it) => it.vin) } },
-            select: { vin: true },
+            select: { vin: true, d365SiteId: true, d365WarehouseId: true, d365ItemId: true },
           });
           // SQL Server เทียบ VIN แบบไม่สนตัวพิมพ์ → เทียบแบบ upper-case ให้ตรงกับ DB
-          const known = new Set(existingRows.map(r => r.vin.toUpperCase()));
+          const existingByVin = new Map(existingRows.map(r => [r.vin.toUpperCase(), r]));
+          const known = new Set(existingByVin.keys());
           const toCreate: Array<{
             vin: string;
             model?: string | null;
@@ -471,6 +551,7 @@ export async function POST(request: NextRequest) {
             await tx.vehicle.createMany({
               data: toCreate.map(it => {
                 const isSoldNewCar = carCategory !== 'SERVICE' && Boolean(normalizeSiNumber(it.siNumber));
+                const meta = soldD365MetaByVin.get(String(it.vin).toUpperCase());
                 return {
                   vin: it.vin,
                   model: it.model || (isSoldNewCar ? 'รถขายแล้ว (ระบุเลข SI)' : 'รถลูกค้า Service'),
@@ -480,10 +561,25 @@ export async function POST(request: NextRequest) {
                   currentBranchId: branchId,
                   vehicleType: isSoldNewCar ? 'SOLD_NEW_CAR' : 'CUSTOMER_SERVICE',
                   status: 'IN_WASH',
+                  ...(meta?.d365SiteId ? { d365SiteId: meta.d365SiteId } : {}),
+                  ...(meta?.d365WarehouseId ? { d365WarehouseId: meta.d365WarehouseId } : {}),
+                  ...(meta?.d365ItemId ? { d365ItemId: meta.d365ItemId } : {}),
                   ...(isSoldNewCar ? { outOfStockAt: now } : {}),
                 };
               }),
             });
+          }
+          // อัปเดต d365SiteId/Warehouse/ItemId ให้รถขายแล้วที่มีแถวเดิมอยู่แล้วแต่ยังไม่มีข้อมูล D365
+          for (const [vinKey, meta] of soldD365MetaByVin.entries()) {
+            const ex = existingByVin.get(vinKey);
+            if (!ex) continue;
+            const patch: Record<string, string> = {};
+            if (!ex.d365SiteId && meta.d365SiteId) patch.d365SiteId = meta.d365SiteId;
+            if (!ex.d365WarehouseId && meta.d365WarehouseId) patch.d365WarehouseId = meta.d365WarehouseId;
+            if (!ex.d365ItemId && meta.d365ItemId) patch.d365ItemId = meta.d365ItemId;
+            if (Object.keys(patch).length > 0) {
+              await tx.vehicle.update({ where: { vin: ex.vin }, data: patch });
+            }
           }
         }
 
@@ -683,25 +779,43 @@ export async function POST(request: NextRequest) {
           const soldVins = soldVehicleItems.map((s) => s.vin.trim());
           const existingSoldRows = await tx.vehicle.findMany({
             where: { vin: { in: soldVins } },
-            select: { vin: true },
+            select: { vin: true, d365SiteId: true, d365WarehouseId: true, d365ItemId: true },
           });
-          const knownSold = new Set(existingSoldRows.map((r) => r.vin.toUpperCase()));
+          const existingSoldByVin = new Map(existingSoldRows.map((r) => [r.vin.toUpperCase(), r]));
+          const knownSold = new Set(existingSoldByVin.keys());
           const missingSold = soldVehicleItems.filter((s) => !knownSold.has(s.vin.trim().toUpperCase()));
           if (missingSold.length > 0) {
             const now = new Date();
             await tx.vehicle.createMany({
-              data: missingSold.map((s) => ({
-                vin: s.vin.trim(),
-                model: s.model?.trim() || 'รถขายแล้ว (ระบุเลข SI)',
-                color: s.color?.trim() || '-',
-                licensePlate: s.licensePlate?.trim() || null,
-                companyId,
-                currentBranchId: pickupBranchId,
-                vehicleType: 'SOLD_NEW_CAR',
-                status: 'IN_TRANSIT',
-                outOfStockAt: now,
-              })),
+              data: missingSold.map((s) => {
+                const meta = soldD365MetaByVin.get(s.vin.trim().toUpperCase());
+                return {
+                  vin: s.vin.trim(),
+                  model: s.model?.trim() || 'รถขายแล้ว (ระบุเลข SI)',
+                  color: s.color?.trim() || '-',
+                  licensePlate: s.licensePlate?.trim() || null,
+                  companyId,
+                  currentBranchId: pickupBranchId,
+                  vehicleType: 'SOLD_NEW_CAR',
+                  status: 'IN_TRANSIT',
+                  ...(meta?.d365SiteId ? { d365SiteId: meta.d365SiteId } : {}),
+                  ...(meta?.d365WarehouseId ? { d365WarehouseId: meta.d365WarehouseId } : {}),
+                  ...(meta?.d365ItemId ? { d365ItemId: meta.d365ItemId } : {}),
+                  outOfStockAt: now,
+                };
+              }),
             });
+          }
+          for (const [vinKey, meta] of soldD365MetaByVin.entries()) {
+            const ex = existingSoldByVin.get(vinKey);
+            if (!ex) continue;
+            const patch: Record<string, string> = {};
+            if (!ex.d365SiteId && meta.d365SiteId) patch.d365SiteId = meta.d365SiteId;
+            if (!ex.d365WarehouseId && meta.d365WarehouseId) patch.d365WarehouseId = meta.d365WarehouseId;
+            if (!ex.d365ItemId && meta.d365ItemId) patch.d365ItemId = meta.d365ItemId;
+            if (Object.keys(patch).length > 0) {
+              await tx.vehicle.update({ where: { vin: ex.vin }, data: patch });
+            }
           }
         }
 

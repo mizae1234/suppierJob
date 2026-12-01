@@ -37,6 +37,9 @@ export interface SelectedWashItem {
   isSoldVehicle?: boolean;
   roNumber?: string;
   siNumber?: string;
+  d365SiteId?: string;
+  d365WarehouseId?: string;
+  d365ItemId?: string;
 }
 
 export interface CustomServiceVehicleInput {

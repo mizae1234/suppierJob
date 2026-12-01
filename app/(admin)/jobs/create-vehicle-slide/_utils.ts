@@ -95,6 +95,10 @@ export interface SoldSlideVehicleItem {
   model?: string;
   color?: string;
   licensePlate?: string;
+  d365SiteId?: string;
+  d365WarehouseId?: string;
+  d365ItemId?: string;
+  salesCustomerName?: string;
 }
 
 export interface BuildSlideJobPayloadInput {

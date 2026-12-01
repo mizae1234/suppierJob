@@ -569,7 +569,16 @@ export default function CreateVehicleSlidePage() {
         vehicles={vehicles}
         selectedBranchId={selectedOriginBranchId}
         initialSearchTerm={addSoldInitialTerm}
-        onAddVehicle={vehicleSelection.handleAddSoldVehicle}
+        onAddVehicle={(soldData) => {
+          vehicleSelection.handleAddSoldVehicle(soldData);
+          // ดึงชื่อลูกค้า (CustName) จากเส้น getInvoiceBySerial มาเติมช่องผู้ติดต่อปลายทางอัตโนมัติ
+          if (soldData.custName?.trim()) {
+            setScheduleContact((prev) => ({
+              ...prev,
+              contactPerson: soldData.custName!.trim(),
+            }));
+          }
+        }}
       />
     </div>
   );

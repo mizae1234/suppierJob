@@ -37,6 +37,9 @@ export const carWashJobItemSchema = z.object({
   licensePlate: optionalString(50, 'ทะเบียนรถ'),
   isCustomServiceVehicle: z.boolean().optional(),
   siNumber: optionalString(60, 'เลขที่ใบขาย (SI)'),
+  d365SiteId: optionalString(30, 'รหัสบริษัท/สาขาเจ้าของรถ D365'),
+  d365WarehouseId: optionalString(50, 'รหัสคลัง D365'),
+  d365ItemId: optionalString(50, 'รหัสสินค้า D365'),
 });
 
 export const createCarWashJobSchema = z.object({
@@ -123,6 +126,10 @@ export const createVehicleSlideJobSchema = z
           model: optionalString(200, 'รุ่นรถ'),
           color: optionalString(100, 'สีรถ'),
           licensePlate: optionalString(50, 'ทะเบียนรถ'),
+          d365SiteId: optionalString(30, 'รหัสบริษัท/สาขาเจ้าของรถ D365'),
+          d365WarehouseId: optionalString(50, 'รหัสคลัง D365'),
+          d365ItemId: optionalString(50, 'รหัสสินค้า D365'),
+          salesCustomerName: optionalString(200, 'ชื่อลูกค้าจากใบขาย'),
         })
       )
       .max(50, 'ระบุรถที่ขายแล้วได้สูงสุด 50 คันต่อใบงาน')
@@ -159,6 +166,19 @@ export const createJobSchema = z.discriminatedUnion(
   [createCarWashJobSchema, createVehicleSlideJobSchema],
   { error: 'ประเภทงาน (jobType) ต้องเป็น CAR_WASH หรือ VEHICLE_SLIDE' }
 );
+
+// ─── POST /api/integrations/d365/sales-invoice ───────────────────────────────
+
+export const lookupD365SalesInvoiceSchema = z.object({
+  vin: z
+    .string({ error: 'กรุณาระบุเลขตัวถัง (VIN)' })
+    .trim()
+    .min(3, 'กรุณาระบุเลขตัวถัง (VIN) อย่างน้อย 3 ตัวอักษร')
+    .max(50, 'เลขตัวถัง (VIN) ต้องไม่เกิน 50 ตัวอักษร'),
+  company: optionalString(30, 'รหัสบริษัท/สาขา'),
+  searchAllCompanies: z.boolean().optional(),
+  refresh: z.boolean().optional(),
+});
 
 export type CreateJobInput = z.infer<typeof createJobSchema>;
 
