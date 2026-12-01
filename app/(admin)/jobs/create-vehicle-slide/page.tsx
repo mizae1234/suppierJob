@@ -360,6 +360,16 @@ export default function CreateVehicleSlidePage() {
           {/* ใบงานสไลด์ผูกกับสาขาของผู้สั่งงาน → PO เปิดในบริษัทของสาขาผู้สั่งงาน */}
           <D365VendorWarning supplier={selectedSupplier} branch={orderingBranchObj} />
 
+          {/* Cost Center / D365 ItemNumber Selector */}
+          <CostCenterSelector
+            jobType="VEHICLE_SLIDE"
+            value={costCenter}
+            suggestedValue={suggestedCostCenter}
+            onChange={handleCostCenterChange}
+            isLocked={isLockedBySupplier}
+            themeColor="#0f5238"
+          />
+
           {/* Step 2: Select VIN from any branch + Selected Preview */}
           <VehicleStockPicker
             isLockedBySupplier={isLockedBySupplier}
@@ -452,16 +462,6 @@ export default function CreateVehicleSlidePage() {
                 }}
                 onOpenMapPicker={route.setMapPickerMode}
               />
-
-              <div className="md:col-span-2">
-                <CostCenterSelector
-                  jobType="VEHICLE_SLIDE"
-                  value={costCenter}
-                  suggestedValue={suggestedCostCenter}
-                  onChange={handleCostCenterChange}
-                  compact
-                />
-              </div>
 
               <PricingSection
                 isManualPricing={pricing.isManualPricing}
