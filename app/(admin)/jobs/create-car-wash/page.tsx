@@ -167,6 +167,7 @@ export default function CreateCarWashPage() {
         requestedBy={order.requestedBy}
         requesterPosition={order.requesterPosition}
         totalItems={order.selectedItems.length}
+        items={order.selectedItems}
         totalEstimatedCost={order.totalEstimatedCost}
         subtotal={order.orderFinancials.subtotal}
         vatType={order.washConfig.vatType}

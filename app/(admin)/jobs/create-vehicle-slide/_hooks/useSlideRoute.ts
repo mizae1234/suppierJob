@@ -144,25 +144,31 @@ export function useSlideRoute({
 
   // Save a permanent GPS pin for the origin branch (affects all future jobs)
   const handleSaveBranchPin = useCallback(
-    async (data: { lat: number; lng: number; address: string }) => {
-      if (!originBranchObj) return;
+    async (data: { lat: number; lng: number; address?: string }): Promise<boolean> => {
+      if (!originBranchObj) return false;
       setIsSavingBranchPin(true);
       try {
         const res = await fetch(`/api/branches/${originBranchObj.id}/location`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ latitude: data.lat, longitude: data.lng, address: data.address }),
+          body: JSON.stringify({
+            latitude: data.lat,
+            longitude: data.lng,
+            ...(data.address && data.address.trim() ? { address: data.address.trim() } : {}),
+          }),
         });
         const result = await res.json();
         if (!res.ok || !result.success) {
           showToast(result.error || 'บันทึกพิกัดสาขาไม่สำเร็จ', 'error');
-          return;
+          return false;
         }
         await refreshData();
         showToast(`บันทึกพิกัดสาขา ${originBranchObj.name} เรียบร้อยแล้ว`, 'success');
+        return true;
       } catch (e) {
         console.error(e);
         showToast('เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง', 'error');
+        return false;
       } finally {
         setIsSavingBranchPin(false);
       }
@@ -243,6 +249,7 @@ export function useSlideRoute({
     mapPickerMode,
     setMapPickerMode,
     isSavingBranchPin,
+    handleSaveBranchPin,
     handleMapPickerConfirm,
     mapPickerProps,
   };

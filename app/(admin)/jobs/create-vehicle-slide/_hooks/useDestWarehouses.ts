@@ -10,7 +10,6 @@ interface UseDestWarehousesParams {
   destBranch?: Branch;
   destBranchId: string;
   originBranchObj?: Branch;
-  vehicles: Vehicle[];
   selectedVehicles: Vehicle[];
 }
 
@@ -18,7 +17,6 @@ export function useDestWarehouses({
   destBranch,
   destBranchId,
   originBranchObj,
-  vehicles,
   selectedVehicles,
 }: UseDestWarehousesParams) {
   // ── รหัสคลัง D365 ปลายทาง (สไลด์ระหว่างสาขา) — อ่านจากฐานข้อมูล (`Branch.defaultWarehouseId` & `D365Warehouse`) ──
@@ -26,11 +24,13 @@ export function useDestWarehouses({
   const [d365WarehousesByCompany, setD365WarehousesByCompany] = useState<Record<string, D365WarehouseOption[]>>({});
   const defaultDestWarehouse = destBranch?.defaultWarehouseId?.trim() || '';
 
-  // ดึงรายการคลัง D365 ของสาขาปลายทางและต้นทางจาก API เส้น /api/integrations/d365/warehouses
+  // ดึงรายการคลัง D365 ของสาขาปลายทางและต้นทาง (รวมถึงบริษัทเจ้าของรถที่เลือก เพื่อแสดงชื่อคลังต้นทางได้ครบ)
   useEffect(() => {
+    const selectedSiteCodes = selectedVehicles.map((v) => v.d365SiteId?.trim().toUpperCase());
     const codesToFetch = [
       destBranch?.code?.trim().toUpperCase(),
       originBranchObj?.code?.trim().toUpperCase(),
+      ...selectedSiteCodes,
     ].filter((c): c is string => Boolean(c) && !d365WarehousesByCompany[c as string]);
 
     const uniqueCodes = Array.from(new Set(codesToFetch));
@@ -63,7 +63,7 @@ export function useDestWarehouses({
     return () => {
       cancelled = true;
     };
-  }, [destBranch?.code, originBranchObj?.code, d365WarehousesByCompany]);
+  }, [destBranch?.code, originBranchObj?.code, selectedVehicles, d365WarehousesByCompany]);
 
   // แผนที่ชื่อคลังจาก Master ใน DB ที่โหลดมาแล้ว
   const warehouseNameMap = useMemo(() => {
@@ -78,25 +78,12 @@ export function useDestWarehouses({
     return map;
   }, [d365WarehousesByCompany]);
 
+  // คลังปลายทางใช้เฉพาะรายการคลังประจำสาขานั้นจากตาราง Master `D365Warehouse` เท่านั้น (ไม่ปะปนคลังของสาขาอื่น)
   const d365WarehouseCatalog = useMemo(() => {
     const code = destBranch?.code?.trim().toUpperCase();
     if (!code) return [] as D365WarehouseOption[];
-    const base = d365WarehousesByCompany[code] ?? [];
-    const seen = new Set(base.map((w) => w.warehouseId));
-    const extra: D365WarehouseOption[] = [];
-    for (const v of vehicles) {
-      const wh = v.d365WarehouseId?.trim();
-      if (wh && v.currentBranchId === destBranchId && !seen.has(wh)) {
-        seen.add(wh);
-        extra.push({
-          warehouseId: wh,
-          warehouseName: warehouseNameMap.get(wh) || wh,
-          dataAreaId: code,
-        });
-      }
-    }
-    return [...base, ...extra];
-  }, [destBranch?.code, destBranchId, d365WarehousesByCompany, vehicles, warehouseNameMap]);
+    return d365WarehousesByCompany[code] ?? [];
+  }, [destBranch?.code, d365WarehousesByCompany]);
 
   // เลือกได้เฉพาะคลังที่อยู่ในรายการ (dropdown) — ค่าเริ่มต้นว่าง ให้ผู้สั่งงานเลือกเอง
   const destWarehouseId = useMemo(() => {

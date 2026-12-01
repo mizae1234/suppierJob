@@ -1,7 +1,15 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { AlertTriangle, Loader2, X, ShieldAlert, Car } from 'lucide-react';
+import {
+  AlertTriangle,
+  Car,
+  FileText,
+  Loader2,
+  ShieldAlert,
+  X,
+  XCircle,
+} from 'lucide-react';
 
 export interface CancelJobConfirmModalProps {
   isOpen: boolean;
@@ -51,112 +59,146 @@ export function CancelJobConfirmModal({
 
   if (!isOpen) return null;
 
+  const hasVehicleInfo = Boolean(vin || vehicleModel || vehicleColor || licensePlate);
+
   return (
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200 select-none"
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs animate-in fade-in duration-200 select-none"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isLoading) {
           onClose();
         }
       }}
     >
-      <div 
-        className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl flex flex-col gap-4 border border-gray-100 animate-in zoom-in-95 duration-200"
+      <div
+        className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-gray-100 overflow-hidden max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200"
         role="dialog"
         aria-modal="true"
       >
-        {/* Header Icon & Title */}
-        <div className="flex flex-col items-center text-center gap-2 pt-1 relative">
+        {/* Header */}
+        <div className="px-6 pt-5 pb-4 border-b border-gray-100 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-red-50 border border-red-200/80 text-red-600 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-base font-bold text-gray-900 leading-snug">
+                {title}
+              </h3>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {subtitle}
+              </p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="absolute -top-2 -right-2 p-1.5 rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors disabled:opacity-50"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer shrink-0 disabled:opacity-40"
             aria-label="ปิด"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
-
-          <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-red-50 text-red-600 shadow-inner border border-red-100">
-            <AlertTriangle className="w-7 h-7" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-gray-900">
-              {title}
-            </h3>
-            <p className="text-xs text-gray-500 mt-0.5">
-              {subtitle}
-            </p>
-          </div>
         </div>
 
-        {/* Details Card */}
-        <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200/80 text-xs flex flex-col gap-2.5">
-          {jobNumber && (
-            <div className="flex items-center justify-between pb-2 border-b border-gray-200">
-              <span className="text-gray-500 font-medium">หมายเลขคำสั่งงาน:</span>
-              <span className="font-mono font-bold bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-md text-[11px]">
-                {jobNumber}
-              </span>
+        {/* Scrollable Body */}
+        <div className="p-5 flex flex-col gap-3.5 overflow-y-auto">
+          {/* 1. Job & Vehicle Card */}
+          {(jobNumber || hasVehicleInfo) && (
+            <div className="p-4 rounded-2xl bg-gray-50/90 border border-gray-200/80 flex flex-col gap-3">
+              {jobNumber && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-semibold text-gray-500 flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-gray-400" />
+                    <span>หมายเลขคำสั่งงาน</span>
+                  </span>
+                  <span className="font-mono font-bold bg-red-50 text-red-800 border border-red-200/90 px-2.5 py-0.5 rounded-lg text-xs">
+                    {jobNumber}
+                  </span>
+                </div>
+              )}
+
+              {hasVehicleInfo && (
+                <div
+                  className={`${
+                    jobNumber ? 'pt-3 border-t border-gray-200/80' : ''
+                  } flex items-start gap-2.5`}
+                >
+                  <div className="w-8 h-8 rounded-xl bg-white border border-gray-200/80 text-gray-600 flex items-center justify-center shrink-0 mt-0.5">
+                    <Car className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    {vin && (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs font-bold text-gray-900 tracking-wide">
+                          {vin}
+                        </span>
+                        {licensePlate && (
+                          <span className="px-2 py-0.5 rounded-md bg-white border border-gray-200 text-[10px] font-bold text-gray-700">
+                            {licensePlate}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {!vin && licensePlate && (
+                      <span className="text-xs font-bold text-gray-900">
+                        ทะเบียน {licensePlate}
+                      </span>
+                    )}
+                    {(vehicleModel || vehicleColor) && (
+                      <p className="text-xs text-gray-600 mt-1 leading-snug break-words">
+                        <span className="font-semibold text-gray-800">
+                          {vehicleModel || '-'}
+                        </span>
+                        {vehicleColor && (
+                          <span className="text-gray-500"> · {vehicleColor}</span>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {vin && (
-            <div className="flex items-center justify-between pb-2 border-b border-gray-200">
-              <span className="text-gray-500 font-medium">หมายเลขตัวถัง (VIN):</span>
-              <span className="font-mono font-bold text-gray-900 text-[11px]">
-                {vin}
-              </span>
+          {/* 2. Extra Custom Details (if any) */}
+          {details && details.length > 0 && (
+            <div className="p-3.5 rounded-2xl bg-white border border-gray-200/80 flex flex-col gap-2 text-xs">
+              {details.map((d, idx) => (
+                <div
+                  key={idx}
+                  className={`flex items-start justify-between gap-3 ${
+                    idx !== details.length - 1 ? 'pb-2 border-b border-gray-100' : ''
+                  }`}
+                >
+                  <span className="text-gray-500 font-medium shrink-0">{d.label}</span>
+                  <span className="font-semibold text-gray-900 text-right break-words">
+                    {d.value}
+                  </span>
+                </div>
+              ))}
             </div>
           )}
 
-          {(vehicleModel || vehicleColor) && (
-            <div className="flex items-center justify-between pb-2 border-b border-gray-200">
-              <span className="text-gray-500 font-medium">รุ่นรถยนต์ / สี:</span>
-              <span className="font-medium text-gray-800 text-right truncate max-w-[220px]">
-                {vehicleModel || '-'} {vehicleColor ? `(${vehicleColor})` : ''}
-              </span>
+          {/* 3. Warning Callout */}
+          {warningMessage && (
+            <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/80 flex items-start gap-2.5 text-xs text-amber-900">
+              <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="leading-relaxed">
+                <p className="font-bold text-amber-950">คำชี้แจง</p>
+                <p className="mt-0.5 text-amber-800">{warningMessage}</p>
+              </div>
             </div>
           )}
-
-          {licensePlate && (
-            <div className="flex items-center justify-between pb-2 border-b border-gray-200">
-              <span className="text-gray-500 font-medium">ทะเบียนรถ:</span>
-              <span className="font-medium text-gray-900">
-                {licensePlate}
-              </span>
-            </div>
-          )}
-
-          {details && details.map((d, idx) => (
-            <div 
-              key={idx} 
-              className={`flex items-center justify-between ${idx !== details.length - 1 ? 'pb-2 border-b border-gray-200' : ''}`}
-            >
-              <span className="text-gray-500 font-medium">{d.label}:</span>
-              <span className="font-medium text-gray-900">{d.value}</span>
-            </div>
-          ))}
         </div>
 
-        {/* Warning Callout */}
-        <div className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200/80 flex items-start gap-2.5 text-xs text-amber-900">
-          <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-          <div className="leading-relaxed">
-            <p className="font-bold text-amber-950">คำชี้แจง:</p>
-            <p className="mt-0.5 text-amber-800 font-medium">
-              {warningMessage}
-            </p>
-          </div>
-        </div>
-
-        {/* Actions */}
-        <div className="flex items-center justify-end gap-2.5 pt-2">
+        {/* Footer Actions */}
+        <div className="px-5 py-4 border-t border-gray-100 bg-gray-50/60 flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors disabled:opacity-50 cursor-pointer text-center"
+            className="px-5 py-2.5 rounded-xl border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer disabled:opacity-50"
           >
             {cancelButtonText}
           </button>
@@ -164,15 +206,18 @@ export function CancelJobConfirmModal({
             type="button"
             onClick={onConfirm}
             disabled={isLoading}
-            className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-red-600 hover:bg-red-700 active:scale-95 shadow-md shadow-red-600/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-red-600 hover:bg-red-700 shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             {isLoading ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
                 <span>กำลังดำเนินการ...</span>
               </>
             ) : (
-              <span>{confirmButtonText}</span>
+              <>
+                <XCircle className="w-4 h-4" />
+                <span>{confirmButtonText}</span>
+              </>
             )}
           </button>
         </div>

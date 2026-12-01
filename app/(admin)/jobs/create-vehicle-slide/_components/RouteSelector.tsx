@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   MapPin,
   Map,
@@ -8,6 +8,9 @@ import {
   Navigation,
   Loader2,
   Warehouse,
+  Pencil,
+  Check,
+  X,
 } from 'lucide-react';
 import BranchSelect from '@/components/ui/BranchSelect';
 import type { DropdownOption } from '@/components/ui/CustomDropdown';
@@ -36,6 +39,7 @@ interface RouteSelectorProps {
     originWarehouseGroups: OriginWarehouseGroup[];
     onOriginBranchChange: (branchId: string) => void;
     onOriginModeChange: (mode: RouteMode) => void;
+    onSaveBranchCoords?: (data: { lat: number; lng: number }) => Promise<boolean>;
   };
   destination: {
     destMode: RouteMode;
@@ -81,7 +85,59 @@ export default function RouteSelector({
     originWarehouseGroups,
     onOriginBranchChange,
     onOriginModeChange,
+    onSaveBranchCoords,
   } = origin;
+
+  // Inline Lat/Lng quick editor for origin branch coordinates
+  const [editingBranchId, setEditingBranchId] = useState<string | null>(null);
+  const [latInput, setLatInput] = useState('');
+  const [lngInput, setLngInput] = useState('');
+  const [coordError, setCoordError] = useState('');
+
+  const isEditingCoords = Boolean(originBranchObj && editingBranchId === originBranchObj.id);
+
+  const openCoordEditor = () => {
+    if (!originBranchObj) return;
+    setLatInput(
+      originBranchObj.latitude != null ? originBranchObj.latitude.toFixed(6) : ''
+    );
+    setLngInput(
+      originBranchObj.longitude != null ? originBranchObj.longitude.toFixed(6) : ''
+    );
+    setCoordError('');
+    setEditingBranchId(originBranchObj.id);
+  };
+
+  const handleLatInputChange = (val: string) => {
+    setCoordError('');
+    // รองรับการวางพิกัดคู่เดียว เช่น "13.54750, 100.27450"
+    const pairMatch = val.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+    if (pairMatch) {
+      setLatInput(pairMatch[1]);
+      setLngInput(pairMatch[2]);
+      return;
+    }
+    setLatInput(val);
+  };
+
+  const handleSubmitCoords = async () => {
+    if (!onSaveBranchCoords) return;
+    const lat = Number(latInput.trim());
+    const lng = Number(lngInput.trim());
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+      setCoordError('ละติจูดต้องเป็นตัวเลขระหว่าง -90 ถึง 90');
+      return;
+    }
+    if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+      setCoordError('ลองติจูดต้องเป็นตัวเลขระหว่าง -180 ถึง 180');
+      return;
+    }
+    const ok = await onSaveBranchCoords({ lat, lng });
+    if (ok) {
+      setEditingBranchId(null);
+      setCoordError('');
+    }
+  };
 
   const {
     destMode,
@@ -160,51 +216,165 @@ export default function RouteSelector({
           </div>
         </div>
 
-        {/* Branch pickup: show branch address / coordinate status + edit branch pin */}
+        {/* Branch pickup: show branch address / coordinate status + inline edit lat/lng & map pin */}
         {originMode === 'branch' && (
-          <div className="mt-1.5 flex items-center justify-between gap-2">
-            <div
-              className={`min-w-0 text-[11px] flex items-center gap-1.5 flex-wrap ${
-                originBranchObj?.latitude && originBranchObj?.longitude ? 'text-gray-600' : 'text-amber-600'
-              }`}
-            >
-              <MapPin
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  originBranchObj?.latitude && originBranchObj?.longitude ? 'text-emerald-600' : 'text-amber-500'
+          <div className="mt-2 flex flex-col gap-2">
+            <div className="flex items-start justify-between gap-2.5">
+              <div
+                className={`min-w-0 flex-1 text-[11px] flex items-start gap-1.5 ${
+                  originBranchObj?.latitude && originBranchObj?.longitude
+                    ? 'text-gray-600'
+                    : 'text-amber-600'
                 }`}
-              />
-              <span className="truncate flex items-center gap-1.5 flex-wrap">
-                {originBranchObj?.latitude && originBranchObj?.longitude ? (
-                  <>
-                    <span className="text-gray-700 font-medium">{originBranchObj.address || 'ปักหมุดแล้ว'}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-mono border border-emerald-200">
-                      GPS: {originBranchObj.latitude.toFixed(5)}, {originBranchObj.longitude.toFixed(5)}
-                    </span>
-                  </>
-                ) : (
-                  'สาขานี้ยังไม่มีพิกัด GPS — Supplier จะนำทางได้ไม่แม่น'
-                )}
-              </span>
-            </div>
-            {canEditBranchPin && originBranchObj && (
-              <button
-                type="button"
-                onClick={() => onOpenMapPicker('branch')}
-                disabled={isSavingBranchPin}
-                className={`shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 ${
-                  originBranchObj.latitude && originBranchObj.longitude
-                    ? 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
-                    : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                }`}
-                title="แก้พิกัดสาขาถาวร (มีผลกับทุกงานที่ใช้สาขานี้)"
               >
-                {isSavingBranchPin ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <MapPin className="w-3 h-3" />
+                <MapPin
+                  className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                    originBranchObj?.latitude && originBranchObj?.longitude
+                      ? 'text-emerald-600'
+                      : 'text-amber-500'
+                  }`}
+                />
+                <div className="min-w-0 flex-1 leading-relaxed">
+                  {originBranchObj?.latitude && originBranchObj?.longitude ? (
+                    <span className="text-gray-700 font-medium break-words">
+                      {originBranchObj.address || 'ปักหมุดแล้ว'}
+                    </span>
+                  ) : (
+                    <span>สาขานี้ยังไม่มีพิกัด GPS — Supplier จะนำทางได้ไม่แม่น</span>
+                  )}
+                </div>
+              </div>
+              {canEditBranchPin && originBranchObj && (
+                <div className="shrink-0 flex items-center gap-1.5">
+                  {onSaveBranchCoords && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        isEditingCoords ? setEditingBranchId(null) : openCoordEditor()
+                      }
+                      disabled={isSavingBranchPin}
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 ${
+                        isEditingCoords
+                          ? 'border-[#0f5238] bg-emerald-50 text-[#0f5238]'
+                          : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                      }`}
+                      title="กรอกตัวเลขละติจูด / ลองติจูดโดยตรง"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>แก้พิกัด</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onOpenMapPicker('branch')}
+                    disabled={isSavingBranchPin}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-50 ${
+                      originBranchObj.latitude && originBranchObj.longitude
+                        ? 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                        : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    }`}
+                    title="เลือกตำแหน่งสาขาบนแผนที่ (มีผลกับทุกงานที่ใช้สาขานี้)"
+                  >
+                    {isSavingBranchPin ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <MapPin className="w-3 h-3" />
+                    )}
+                    <span>
+                      {originBranchObj.latitude && originBranchObj.longitude
+                        ? 'ปักหมุดแผนที่'
+                        : 'ปักหมุดสาขา'}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Inline Latitude / Longitude Quick Editor */}
+            {isEditingCoords && originBranchObj && (
+              <div className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200/80 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-emerald-950">
+                    แก้ไขพิกัดสาขา ({originBranchObj.code}) — วางค่า &ldquo;lat, lng&rdquo; ในช่องละติจูดได้ทันที
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingBranchId(null);
+                      setCoordError('');
+                    }}
+                    className="p-0.5 rounded text-gray-400 hover:text-gray-600 cursor-pointer"
+                    aria-label="ปิดการแก้ไขพิกัด"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-gray-600 mb-0.5">
+                      ละติจูด (Latitude)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={latInput}
+                      onChange={(e) => handleLatInputChange(e.target.value)}
+                      placeholder="เช่น 13.547500"
+                      className="w-full h-8 px-2.5 rounded-lg border border-gray-200 bg-white font-mono text-xs text-gray-900 focus:outline-none focus:border-[#0f5238] focus:ring-2 focus:ring-emerald-500/15"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-gray-600 mb-0.5">
+                      ลองติจูด (Longitude)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={lngInput}
+                      onChange={(e) => {
+                        setCoordError('');
+                        setLngInput(e.target.value);
+                      }}
+                      placeholder="เช่น 100.274500"
+                      className="w-full h-8 px-2.5 rounded-lg border border-gray-200 bg-white font-mono text-xs text-gray-900 focus:outline-none focus:border-[#0f5238] focus:ring-2 focus:ring-emerald-500/15"
+                    />
+                  </div>
+                </div>
+                {coordError && (
+                  <p className="text-[11px] font-medium text-red-600">{coordError}</p>
                 )}
-                <span>{originBranchObj.latitude && originBranchObj.longitude ? 'แก้หมุดสาขา' : 'ปักหมุดสาขา'}</span>
-              </button>
+                <div className="flex items-center justify-end gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingBranchId(null);
+                      setCoordError('');
+                    }}
+                    disabled={isSavingBranchPin}
+                    className="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-[11px] font-semibold text-gray-600 hover:bg-gray-50 cursor-pointer disabled:opacity-50"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSubmitCoords()}
+                    disabled={isSavingBranchPin}
+                    className="px-3.5 py-1.5 rounded-lg bg-[#0f5238] hover:bg-[#0a3d28] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    {isSavingBranchPin ? (
+                      <>
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>กำลังบันทึก...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-3 h-3" />
+                        <span>บันทึกพิกัด</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         )}

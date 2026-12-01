@@ -217,7 +217,6 @@ export default function CreateVehicleSlidePage() {
     destBranch: route.destBranch,
     destBranchId: route.destBranchId,
     originBranchObj,
-    vehicles,
     selectedVehicles: vehicleSelection.selectedVehicles,
   });
 
@@ -439,6 +438,7 @@ export default function CreateVehicleSlidePage() {
                     vehicleSelection.clearSelectedVehicles();
                   },
                   onOriginModeChange: route.setOriginMode,
+                  onSaveBranchCoords: route.handleSaveBranchPin,
                 }}
                 destination={{
                   destMode: route.destMode,
