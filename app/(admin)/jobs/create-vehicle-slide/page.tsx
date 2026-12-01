@@ -14,9 +14,16 @@ import {
   SlideConfirmModal,
   SlideSuccessModal,
   CancelJobConfirmModal,
+  CostCenterSelector,
   SupplierSelector,
   D365VendorWarning,
 } from '@/components/jobs';
+import {
+  getD365ServiceItem,
+  resolveDefaultCostCenter,
+  type JobCostCenter,
+  type VehicleSlideCostCenter,
+} from '@/lib/d365/service-items';
 import type { ScheduleContactValues } from './_types';
 import {
   buildSlideJobPayload,
@@ -143,6 +150,25 @@ export default function CreateVehicleSlidePage() {
     showToast,
   });
 
+  // แผนก/หมวดค่าใช้จ่ายสำหรับ D365 ItemNumber (แนะนำอัตโนมัติ: ย้ายระหว่างสาขา=STORE, ส่งจุดนอกสาขา=SALES)
+  const [costCenterOverride, setCostCenterOverride] = useState<VehicleSlideCostCenter | null>(null);
+  const suggestedCostCenter = resolveDefaultCostCenter('VEHICLE_SLIDE', {
+    destMode: route.destMode,
+  }) as VehicleSlideCostCenter;
+  const costCenter: VehicleSlideCostCenter = costCenterOverride ?? suggestedCostCenter;
+
+  const handleDestModeChange = useCallback(
+    (mode: 'branch' | 'custom') => {
+      route.setDestMode(mode);
+      setCostCenterOverride(null);
+    },
+    [route]
+  );
+
+  const handleCostCenterChange = useCallback((next: JobCostCenter) => {
+    setCostCenterOverride(next);
+  }, []);
+
   // Vehicle stock filtering, selection & busy-job cancellation
   const vehicleSelection = useVehicleSelection({
     vehicles,
@@ -264,6 +290,7 @@ export default function CreateVehicleSlidePage() {
         estimatedCost: pricing.estimatedCost,
         distance: pricing.distance,
         pricingMode: pricing.pricingMode,
+        costCenter,
         isManualPricing: pricing.isManualPricing,
         manualPriceNote: pricing.manualPriceNote,
       });
@@ -407,7 +434,7 @@ export default function CreateVehicleSlidePage() {
                   destMode: route.destMode,
                   destBranchId: route.destBranchId,
                   customDest: route.customDest,
-                  onDestModeChange: route.setDestMode,
+                  onDestModeChange: handleDestModeChange,
                   onDestBranchChange: route.setDestBranchId,
                 }}
                 destWarehouse={{
@@ -425,6 +452,16 @@ export default function CreateVehicleSlidePage() {
                 }}
                 onOpenMapPicker={route.setMapPickerMode}
               />
+
+              <div className="md:col-span-2">
+                <CostCenterSelector
+                  jobType="VEHICLE_SLIDE"
+                  value={costCenter}
+                  suggestedValue={suggestedCostCenter}
+                  onChange={handleCostCenterChange}
+                  compact
+                />
+              </div>
 
               <PricingSection
                 isManualPricing={pricing.isManualPricing}
@@ -480,6 +517,7 @@ export default function CreateVehicleSlidePage() {
         supplierName={selectedSupplier?.name || ''}
         pickupDateTime={scheduleContact.pickupDateTime}
         estimatedCost={pricing.estimatedCost}
+        d365ItemNumber={getD365ServiceItem('VEHICLE_SLIDE', costCenter) || undefined}
         formulaBadge={pricing.isManualPricing ? 'กรอกค่าบริการเอง' : pricing.pricingCalculation?.formulaBadge}
         formulaDetail={
           pricing.isManualPricing

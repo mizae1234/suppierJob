@@ -6,6 +6,7 @@ import { Job } from '@/types';
 import { ThemeColors } from '@/hooks/useTheme';
 import { getJobTotalCost } from '@/lib/job-utils';
 import { formatThaiDate } from '@/lib/date-utils';
+import { getD365ServiceItem } from '@/lib/d365/service-items';
 
 interface JobOverviewProps {
   job: Job;
@@ -18,6 +19,12 @@ export function JobOverview({ job, theme, overrideCost }: JobOverviewProps) {
   const effectiveCost = overrideCost ?? getJobTotalCost(job);
   const hasCancelledWash = Boolean(job.carWashItems?.some((i) => i.status === 'CANCELLED'));
   const originalCost = job.estimatedCost || 0;
+  const d365ItemNumber = getD365ServiceItem(job.jobType, job.costCenter, {
+    destBranchId: job.destBranchId,
+    customDestAddress: job.customDestAddress,
+    transferReason: job.transferReason,
+    carWashItems: job.carWashItems,
+  });
 
   return (
     <div className="flex items-start justify-between gap-4">
@@ -45,6 +52,14 @@ export function JobOverview({ job, theme, overrideCost }: JobOverviewProps) {
           {job.jobType === 'CAR_WASH' && job.transferReason && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
               {job.transferReason.includes('Service') ? 'รถ Service' : 'รถใหม่'}
+            </span>
+          )}
+          {d365ItemNumber && (
+            <span
+              className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200/80"
+              title="รหัสสินค้าบริการ (ItemNumber) สำหรับส่งเปิด PO ใน D365"
+            >
+              {d365ItemNumber}
             </span>
           )}
           <span className="text-[10px] text-gray-500 font-medium">

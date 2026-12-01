@@ -1,4 +1,4 @@
-import type { CompanyCode } from '@/types';
+import type { CompanyCode, JobCostCenter } from '@/types';
 import { MANUAL_PRICE_NOTE_MIN_LENGTH, SlidePricingMode } from '@/lib/slide-pricing';
 import { isValidWarehouseId } from '@/lib/d365/warehouses';
 import type { CustomDestPoint, CustomOriginPoint, RouteMode, ScheduleContactValues } from './_types';
@@ -117,6 +117,7 @@ export interface BuildSlideJobPayloadInput {
   estimatedCost: number;
   distance: number;
   pricingMode: SlidePricingMode;
+  costCenter?: JobCostCenter;
   isManualPricing: boolean;
   manualPriceNote: string;
 }
@@ -146,6 +147,7 @@ export function buildSlideJobPayload(input: BuildSlideJobPayloadInput) {
     estimatedCost: input.estimatedCost,
     distance: input.distance,
     pricingMode: input.pricingMode,
+    costCenter: input.costCenter,
     manualPriceNote: input.isManualPricing ? input.manualPriceNote.trim() : undefined,
     ...(input.destMode === 'custom' && input.customDest
       ? {

@@ -5,6 +5,7 @@ import {
   SLIDE_FAIL_NOTE_MAX_LENGTH,
 } from '@/lib/slide-failed-attempt';
 import { MANUAL_PRICE_NOTE_MAX_LENGTH } from '@/lib/slide-pricing';
+import { CAR_WASH_COST_CENTERS, VEHICLE_SLIDE_COST_CENTERS } from '@/lib/d365/service-items';
 import {
   optionalDateString,
   optionalFiniteNumber,
@@ -56,6 +57,7 @@ export const createCarWashJobSchema = z.object({
   requesterPhone: optionalString(50, 'เบอร์โทรผู้สั่งงาน'),
   estimatedCost: optionalFiniteNumber({ min: 0, max: 100_000_000, label: 'ค่าบริการประมาณการ' }),
   carCategory: z.enum(['NEW_CAR', 'SERVICE'], { error: 'ประเภทกลุ่มรถไม่ถูกต้อง' }).nullish(),
+  costCenter: z.enum(CAR_WASH_COST_CENTERS, { error: 'แผนก/หมวดค่าใช้จ่ายสำหรับงานล้างรถต้องเป็น SALES, MARKETING หรือ SERVICE' }).nullish(),
   transferReason: optionalString(1000, 'เหตุผล'),
   items: z
     .array(carWashJobItemSchema, { error: 'กรุณาระบุรายการรถที่ต้องการล้าง' })
@@ -102,6 +104,7 @@ export const createVehicleSlideJobSchema = z
     estimatedCost: optionalFiniteNumber({ min: 0, max: 100_000_000, label: 'ค่าบริการประมาณการ' }),
     distance: optionalFiniteNumber({ min: 0, max: 100_000, label: 'ระยะทาง (กม.)' }),
     pricingMode: z.enum(['AUTO', 'MANUAL'], { error: 'โหมดการคิดราคาไม่ถูกต้อง' }).nullish(),
+    costCenter: z.enum(VEHICLE_SLIDE_COST_CENTERS, { error: 'แผนก/หมวดค่าใช้จ่ายสำหรับงานรถสไลด์ต้องเป็น STORE, SALES, MARKETING หรือ SERVICE' }).nullish(),
     manualPriceNote: optionalString(MANUAL_PRICE_NOTE_MAX_LENGTH, 'หมายเหตุการกรอกราคาเอง'),
     siNumber: optionalString(60, 'เลขที่ใบขาย (SI)'),
     soldVehicleItems: z

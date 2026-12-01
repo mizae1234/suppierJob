@@ -8,11 +8,13 @@ import {
   AddServiceVehicleModal,
   AddSoldVehicleModal,
   CancelJobConfirmModal,
+  CostCenterSelector,
   D365VendorWarning,
   SupplierSelector,
   WashConfirmModal,
   WashOrderPrintModal,
 } from '@/components/jobs';
+import { getD365ServiceItem } from '@/lib/d365/service-items';
 import { useCarWashOrder } from './_hooks/useCarWashOrder';
 import { useVehiclePicker } from './_hooks/useVehiclePicker';
 import { CarCategorySelector } from './_components/CarCategorySelector';
@@ -97,6 +99,16 @@ export default function CreateCarWashPage() {
             themePrimary={theme.primary}
           />
 
+          {/* Cost Center / D365 ItemNumber Selector */}
+          <CostCenterSelector
+            jobType="CAR_WASH"
+            value={order.costCenter}
+            suggestedValue={order.suggestedCostCenter}
+            onChange={order.handleCostCenterChange}
+            isLocked={order.isLockedBySupplier}
+            themeColor={theme.primary}
+          />
+
           {/* Step 3: Select Vehicles */}
           <VehiclePickerCard
             carCategory={order.carCategory}
@@ -160,6 +172,7 @@ export default function CreateCarWashPage() {
         vatType={order.washConfig.vatType}
         vatAmount={order.orderFinancials.vatAmount}
         carCategory={order.carCategory}
+        d365ItemNumber={getD365ServiceItem('CAR_WASH', order.costCenter) || undefined}
         onClose={() => order.setShowConfirmModal(false)}
         onConfirm={order.handleConfirmOrder}
       />

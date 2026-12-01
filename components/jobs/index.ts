@@ -12,6 +12,7 @@ export { WashOrderPrintModal } from './WashOrderPrintModal';
 export { WorkOrderPrintDocument } from './WorkOrderPrintDocument';
 export { CancelJobConfirmModal } from './CancelJobConfirmModal';
 export { SupplierSelector } from './SupplierSelector';
+export { CostCenterSelector } from './CostCenterSelector';
 export { AddServiceVehicleModal } from './AddServiceVehicleModal';
 export { AddSoldVehicleModal } from './AddSoldVehicleModal';
 export type { SoldVehicleInput } from './AddSoldVehicleModal';

@@ -15,6 +15,7 @@ import { recordVehicleSlideLog, getSlideRouteLabels } from '@/lib/vehicle-slide-
 import { buildJobInclude, serializeJob } from '@/lib/job-serializer';
 import { calculateSlideJobCost } from '@/lib/vehicle-slide-rates';
 import { normalizeWarehouseId, isValidWarehouseId } from '@/lib/d365/warehouses';
+import { resolveJobCostCenter } from '@/lib/d365/service-items';
 import {
   normalizePricingMode,
   SLIDE_PRICING_MANUAL,
@@ -413,7 +414,12 @@ export async function POST(request: NextRequest) {
 
     if (body.jobType === 'CAR_WASH') {
       // ─── Car Wash ─────────────────────
-      const { items, estimatedCost, transferReason, carCategory } = body;
+      const { items, estimatedCost, transferReason, carCategory, costCenter: rawCostCenter } = body;
+      const resolvedCostCenter = resolveJobCostCenter('CAR_WASH', rawCostCenter, {
+        carCategory,
+        transferReason,
+        carWashItems: items.map((it) => ({ washType: it.washType })),
+      });
 
       // Compute totalCost incorporating VAT when applicable
       const supplier = await prisma.supplier.findUnique({
@@ -488,6 +494,7 @@ export async function POST(request: NextRequest) {
           data: {
             jobNumber,
             jobType: 'CAR_WASH',
+            costCenter: resolvedCostCenter,
             status: 'IN_PROGRESS',
             companyId,
             branchId,
@@ -551,11 +558,16 @@ export async function POST(request: NextRequest) {
         estimatedCost,
         distance,
         pricingMode: rawPricingMode,
+        costCenter: rawCostCenter,
         manualPriceNote: rawManualPriceNote,
         destWarehouseId: rawDestWarehouseId,
         soldVehicleItems,
       } = body;
       const pickupBranchId = rawPickupBranchId || rawOriginBranchId;
+      const resolvedCostCenter = resolveJobCostCenter('VEHICLE_SLIDE', rawCostCenter, {
+        destBranchId: destBranchId || null,
+        customDestAddress: customDestAddress || null,
+      });
 
       // สไลด์ระหว่างสาขา (ปลายทางเป็นสาขาในระบบ) → ต้องระบุรหัสคลัง D365 ปลายทาง เพื่อยิง Transfer Journal ตอนอนุมัติ
       const isBranchToBranchDest = Boolean(destBranchId) && !customDestAddress;
@@ -702,6 +714,7 @@ export async function POST(request: NextRequest) {
           data: {
             jobNumber,
             jobType: 'VEHICLE_SLIDE',
+            costCenter: resolvedCostCenter,
             status: 'IN_PROGRESS',
             companyId,
             branchId,

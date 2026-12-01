@@ -203,10 +203,13 @@ export interface JobEvidence {
   uploadedAt: string;
 }
 
+export type JobCostCenter = 'STORE' | 'SALES' | 'MARKETING' | 'SERVICE';
+
 export interface Job {
   id: string;
   jobNumber: string;
   jobType: JobType;
+  costCenter?: JobCostCenter | null;
   status: JobStatus;
   companyId: string;
   companyCode: CompanyCode;

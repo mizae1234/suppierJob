@@ -13,6 +13,11 @@ import {
   DEFAULT_WASH_CONFIG,
 } from '@/lib/car-wash-rates';
 import {
+  resolveDefaultCostCenter,
+  type CarWashCostCenter,
+  type JobCostCenter,
+} from '@/lib/d365/service-items';
+import {
   CarCategory,
   CustomServiceVehicleInput,
   SelectedWashItem,
@@ -43,6 +48,16 @@ export function useCarWashOrder() {
 
   // Car category state: 'NEW_CAR' (รถใหม่) vs 'SERVICE' (รถที่มา service)
   const [carCategory, setCarCategory] = useState<CarCategory>('NEW_CAR');
+  // แผนก/หมวดค่าใช้จ่ายสำหรับ D365 ItemNumber (แนะนำอัตโนมัติตาม carCategory แต่เปลี่ยนได้)
+  const [costCenterOverride, setCostCenterOverride] = useState<CarWashCostCenter | null>(null);
+  const suggestedCostCenter = resolveDefaultCostCenter('CAR_WASH', { carCategory }) as CarWashCostCenter;
+  const costCenter: CarWashCostCenter = costCenterOverride ?? suggestedCostCenter;
+
+  const handleCostCenterChange = (next: JobCostCenter) => {
+    if (next === 'SALES' || next === 'MARKETING' || next === 'SERVICE') {
+      setCostCenterOverride(next);
+    }
+  };
 
   // Batch wash reason state
   const [batchReason, setBatchReason] = useState<string>('ก่อนส่งมอบให้ลูกค้า');
@@ -199,6 +214,7 @@ export function useCarWashOrder() {
   // Switch car category (รถใหม่ vs รถที่มา service) & adapt default service/reasons
   const handleCarCategoryChange = (newCategory: CarCategory) => {
     setCarCategory(newCategory);
+    setCostCenterOverride(null);
     const targetReason = newCategory === 'NEW_CAR' ? 'ก่อนส่งมอบให้ลูกค้า' : 'หลังการซ่อมบำรุง';
     setBatchReason(targetReason);
 
@@ -458,6 +474,7 @@ export function useCarWashOrder() {
         requesterPhone,
         estimatedCost: orderFinancials.grandTotal,
         carCategory,
+        costCenter,
         transferReason: carCategory === 'NEW_CAR' ? 'รถใหม่ (Stock / PDI)' : 'รถ Service (ศูนย์บริการ)',
       });
 
@@ -490,6 +507,9 @@ export function useCarWashOrder() {
     // Category & Batch Reason
     carCategory,
     handleCarCategoryChange,
+    costCenter,
+    suggestedCostCenter,
+    handleCostCenterChange,
     batchReason,
     setBatchReason,
     handleApplyReasonToAll,

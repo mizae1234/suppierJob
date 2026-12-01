@@ -56,7 +56,8 @@ function isCurrentSchemaUpToDate(client?: PrismaClient): boolean {
     jobFields.some((f) => f.name === 'd365TransferStatus') &&
     jobFields.some((f) => f.name === 'initialInvoiceNumber') &&
     jobFields.some((f) => f.name === 'vendorInvoiceNumber') &&
-    jobFields.some((f) => f.name === 'invoiceUpdateStatus');
+    jobFields.some((f) => f.name === 'invoiceUpdateStatus') &&
+    jobFields.some((f) => f.name === 'costCenter');
   const invoiceOk = !Array.isArray(invoiceFields) || invoiceFields.some((f) => f.name === 'vendorInvoiceNumber');
   const supplierOk = !Array.isArray(supplierFields) || supplierFields.some((f) => f.name === 'paymentTerms');
   const vendorCodeOk = !Array.isArray(vendorCodeFields) || vendorCodeFields.some((f) => f.name === 'paymentTerms');

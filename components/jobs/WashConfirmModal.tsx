@@ -17,6 +17,7 @@ export interface WashConfirmModalProps {
   vatType?: 'VAT_7' | 'NO_VAT';
   vatAmount?: number;
   carCategory?: 'NEW_CAR' | 'SERVICE';
+  d365ItemNumber?: string;
   onClose: () => void;
   onConfirm: () => Promise<void>;
 }
@@ -34,6 +35,7 @@ export function WashConfirmModal({
   vatType = 'NO_VAT',
   vatAmount = 0,
   carCategory = 'NEW_CAR',
+  d365ItemNumber,
   onClose,
   onConfirm,
 }: WashConfirmModalProps) {
@@ -78,6 +80,14 @@ export function WashConfirmModal({
               <span>{carCategory === 'SERVICE' ? '🔧 รถ Service (ศูนย์บริการ)' : '🚗 รถใหม่ (Stock / PDI)'}</span>
             </span>
           </div>
+          {d365ItemNumber && (
+            <div className="flex items-center justify-between pb-2 border-b border-gray-200">
+              <span className="text-gray-500">D365 ItemNumber:</span>
+              <span className="font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
+                {d365ItemNumber}
+              </span>
+            </div>
+          )}
           <div className="flex items-center justify-between pb-2 border-b border-gray-200">
             <span className="text-gray-500">ผู้สั่งงาน:</span>
             <span className="font-medium text-gray-800">{requestedBy}{requesterPosition ? ` (${requesterPosition})` : ''}</span>

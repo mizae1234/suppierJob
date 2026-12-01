@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { getFailedAttemptFee, isFailedAttemptJob } from '@/lib/slide-failed-attempt';
 import { getD365Config, getD365Token, D365Error, fetchWithTimeout } from './client';
+import { D365_SERVICE_ITEMS, getD365ServiceItem } from './service-items';
 
 /** เวลารอ D365 ตอบการสร้าง PO (ทำเบื้องหลังหลังอนุมัติ จึงไม่บล็อกผู้ใช้ — เผื่อเวลาให้ D365 Sandbox cold-start + Confirm PO ได้สูงสุด 120 วินาที) */
 const PO_REQUEST_TIMEOUT_MS = 120_000;
@@ -108,16 +109,7 @@ async function findUnlinkedPoInD365(params: {
   return null;
 }
 
-/** รหัสสินค้า/บริการใน D365 (Lines[].ItemNumber) แยกตามประเภทงาน */
-export const D365_SERVICE_ITEMS = {
-  CAR_WASH: 'Car Wash', // ค่าบริการล้างรถ
-  VEHICLE_SLIDE: 'Towing', // ค่าบริการรถสไลด์
-  WINDOW_FILM: 'Tinting', // ค่าบริการติดฟิล์ม (ยังไม่มีประเภทงานนี้ในระบบ — เตรียมไว้สำหรับอนาคต)
-} as const;
-
-export function getD365ServiceItem(jobType: string): string | null {
-  return D365_SERVICE_ITEMS[jobType as keyof typeof D365_SERVICE_ITEMS] ?? null;
-}
+export { D365_SERVICE_ITEMS, getD365ServiceItem };
 
 /** ชื่อระบบต้นทาง (System) ที่ส่งไปใน PO แยกตามประเภทงาน */
 export const D365_SYSTEM_NAMES = {
@@ -395,7 +387,12 @@ export async function sendJobToD365PurchaseOrder(
     : activeItems.length > 0
       ? activeItems.reduce((sum, i) => sum + (i.unitPrice ?? 0), 0)
       : (job.actualCost ?? job.estimatedCost ?? 0);
-  const serviceItemNumber = getD365ServiceItem(job.jobType);
+  const serviceItemNumber = getD365ServiceItem(job.jobType, job.costCenter, {
+    destBranchId: job.destBranchId,
+    customDestAddress: job.customDestAddress,
+    transferReason: job.transferReason,
+    carWashItems: activeItems,
+  });
   const systemName = getD365SystemName(job.jobType);
 
   // ค้นหา "สาขาที่เป็นเจ้าของรถต้นสังกัด" (Original Vehicle Owner Branch) เพื่อใช้ยิงเปิด PO และรับผิดชอบค่าใช้จ่ายใน D365

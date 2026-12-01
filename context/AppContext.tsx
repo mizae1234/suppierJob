@@ -38,6 +38,7 @@ interface CreateCarWashParams {
   requesterPhone?: string;
   estimatedCost?: number;
   carCategory?: 'NEW_CAR' | 'SERVICE';
+  costCenter?: 'SALES' | 'MARKETING' | 'SERVICE';
   transferReason?: string;
 }
 
@@ -47,6 +48,7 @@ interface CreateVehicleSlideParams {
   pickupBranchId: string;
   destBranchId: string;
   supplierId: string;
+  costCenter?: 'STORE' | 'SALES' | 'MARKETING' | 'SERVICE';
   vin?: string;
   vins?: string[];
   pickupDateTime: string;
@@ -607,6 +609,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           items: params.items,
           estimatedCost: params.estimatedCost,
           carCategory: params.carCategory,
+          costCenter: params.costCenter,
           transferReason: params.transferReason || (params.carCategory === 'SERVICE' ? 'รถ Service (ศูนย์บริการ)' : 'รถใหม่ (Stock / PDI)'),
         }),
       });
@@ -657,6 +660,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           estimatedCost: params.estimatedCost,
           distance: params.distance,
           pricingMode: params.pricingMode,
+          costCenter: params.costCenter,
           manualPriceNote: params.manualPriceNote,
           destWarehouseId: params.destWarehouseId,
           siNumber: params.siNumber,

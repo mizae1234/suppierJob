@@ -148,6 +148,7 @@ export function serializeJob(job: SerializableJob) {
     id: job.id,
     jobNumber: job.jobNumber,
     jobType: job.jobType,
+    costCenter: job.costCenter || null,
     status: job.status,
     companyId: job.companyId,
     companyCode: job.company.code,

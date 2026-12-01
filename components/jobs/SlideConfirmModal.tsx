@@ -14,6 +14,7 @@ export interface SlideConfirmModalProps {
   supplierName: string;
   pickupDateTime: string;
   estimatedCost: number;
+  d365ItemNumber?: string;
   formulaBadge?: string;
   formulaDetail?: string;
   onClose: () => void;
@@ -30,6 +31,7 @@ export function SlideConfirmModal({
   supplierName,
   pickupDateTime,
   estimatedCost,
+  d365ItemNumber,
   formulaBadge,
   formulaDetail,
   onClose,
@@ -93,6 +95,14 @@ export function SlideConfirmModal({
             <span className="text-gray-500">กำหนดรับรถ:</span>
             <span className="font-medium text-gray-800">{formatThaiDateTime(pickupDateTime)}</span>
           </div>
+          {d365ItemNumber && (
+            <div className="flex items-center justify-between pb-2 border-b border-gray-200">
+              <span className="text-gray-500">D365 ItemNumber:</span>
+              <span className="font-mono font-bold text-[#0f5238] bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
+                {d365ItemNumber}
+              </span>
+            </div>
+          )}
           {formulaBadge && (
             <div className="flex items-center justify-between pb-2 border-b border-gray-200">
               <span className="text-gray-500">เงื่อนไขราคา:</span>
