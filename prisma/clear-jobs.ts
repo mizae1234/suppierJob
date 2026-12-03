@@ -13,6 +13,7 @@ async function main() {
 
     // 2. Delete child logs & items
     const deletedPoLogs = await tx.d365PoLog.deleteMany({});
+    const deletedGrLogs = await tx.d365GrLog.deleteMany({});
     const deletedSlideLogs = await tx.vehicleSlideLog.deleteMany({});
     const deletedEvidences = await tx.jobEvidence.deleteMany({});
     const deletedActivities = await tx.jobActivity.deleteMany({});
@@ -31,6 +32,7 @@ async function main() {
 
     return {
       deletedPoLogs: deletedPoLogs.count,
+      deletedGrLogs: deletedGrLogs.count,
       deletedSlideLogs: deletedSlideLogs.count,
       deletedEvidences: deletedEvidences.count,
       deletedActivities: deletedActivities.count,
@@ -48,6 +50,7 @@ async function main() {
   console.log(`✅ Deleted ${result.deletedActivities} activity log(s)`);
   console.log(`✅ Deleted ${result.deletedSlideLogs} vehicle slide log(s)`);
   console.log(`✅ Deleted ${result.deletedPoLogs} D365 PO log(s)`);
+  console.log(`✅ Deleted ${result.deletedGrLogs} D365 GR log(s)`);
   console.log(`✅ Reset ${result.resetVehicles} locked vehicle(s) (IN_TRANSIT/IN_WASH) back to 'AVAILABLE'`);
 
   console.log('\n🎉 System is completely clear and clean! Ready for fresh job creation.');

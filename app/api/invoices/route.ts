@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { getFailedAttemptFee, SLIDE_COMPLETION_FAILED_ATTEMPT } from '@/lib/slide-failed-attempt';
 import { createInvoiceSchema, parseBody } from '@/lib/validation';
 import { ensureJobsHaveD365Po } from '@/lib/services/invoices/ensure-invoice-pos';
+import { sendJobToD365GoodsReceipt } from '@/lib/d365/goods-receipt';
 import { generateInitialInvoiceNumber } from '@/lib/invoice-number';
 import { isJobInvoiceUpdated, mergeVendorInvoiceNumbers } from '@/lib/invoice-workflow';
 
@@ -391,6 +392,45 @@ export async function POST(request: NextRequest) {
       return inv;
     });
 
+    // ─── ขั้นตอนที่ 4: ส่งรับสินค้า (D365 Receive GR) โดยใช้เลขใบวางบิลเป็น ReceivedNo ─────────────
+    // GR ไม่สำเร็จจะไม่ยกเลิกใบวางบิล (PO ถูกสร้างใน D365 แล้ว) — ติดสถานะ FAILED/UNKNOWN ให้ Admin ส่งซ้ำ
+    const grResults: Array<{ jobId: string; success: boolean; status: string; message: string }> = [];
+    for (const job of invoice.jobs) {
+      try {
+        const gr = await sendJobToD365GoodsReceipt(job.id, {
+          trigger: 'AUTO_INVOICE',
+          actorId: user.id,
+          actorName,
+          actorRole: user.role,
+        });
+        grResults.push({ jobId: job.id, success: gr.success, status: gr.status, message: gr.message });
+      } catch (grErr) {
+        console.error(`[POST /api/invoices] D365 GR unexpected error for ${job.jobNumber}:`, grErr);
+        await prisma.job
+          .updateMany({
+            where: { id: job.id, d365GrStatus: 'PENDING' },
+            data: {
+              d365GrStatus: 'FAILED',
+              d365GrMessage: grErr instanceof Error ? grErr.message.slice(0, 1000) : 'ส่งรับสินค้า (GR) ไม่สำเร็จ',
+              d365GrSentAt: new Date(),
+            },
+          })
+          .catch(() => {});
+        grResults.push({
+          jobId: job.id,
+          success: false,
+          status: 'FAILED',
+          message: grErr instanceof Error ? grErr.message : 'ส่งรับสินค้า (GR) ไม่สำเร็จ',
+        });
+      }
+    }
+    const grSummary = {
+      success: grResults.length > 0 && grResults.every((g) => g.success),
+      status: grResults[0]?.status ?? 'FAILED',
+      message: grResults.map((g) => g.message).join(' | '),
+      receivedNo: invoice.invoiceNumber,
+    };
+
     const formatted = {
       id: invoice.id,
       invoiceNumber: invoice.invoiceNumber,
@@ -421,6 +461,7 @@ export async function POST(request: NextRequest) {
           existingCount: poResult.existingCount,
           poNumbers: poResult.poNumbers,
         },
+        grSummary,
       },
       { status: 201 }
     );

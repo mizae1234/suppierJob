@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Database, Loader2, RefreshCw, Truck } from 'lucide-react';
+import { ChevronDown, ChevronUp, Database, Loader2, PackageCheck, RefreshCw, Truck } from 'lucide-react';
 import { Job, UserRole } from '@/types';
 import { isFailedAttemptJob } from '@/lib/slide-failed-attempt';
 
@@ -10,8 +10,10 @@ interface D365PanelProps {
   currentRole: UserRole;
   isRetryingPo: boolean;
   isRetryingTransfer: boolean;
+  isRetryingGr?: boolean;
   onRetryPo: () => void;
   onRetryTransfer: () => void;
+  onRetryGr?: () => void;
 }
 
 export function D365Panel({
@@ -19,8 +21,10 @@ export function D365Panel({
   currentRole,
   isRetryingPo,
   isRetryingTransfer,
+  isRetryingGr = false,
   onRetryPo,
   onRetryTransfer,
+  onRetryGr,
 }: D365PanelProps) {
   const [expandedPoJobId, setExpandedPoJobId] = useState<string | null>(null);
   const [expandedTransferJobId, setExpandedTransferJobId] = useState<string | null>(null);
@@ -70,8 +74,77 @@ export function D365Panel({
     : [];
   const hasTransferMessage = transferLines.length > 0;
 
+  // D365 Receive GR (ส่งหลังเปิด PO ตอนออกใบวางบิล)
+  const grStatus = job.d365GrStatus;
+  const showGrCard = job.status === 'INVOICED' && hasPo;
+  const isGrSent = grStatus === 'SENT';
+  const isGrPending = grStatus === 'PENDING';
+  const isGrUnknown = grStatus === 'UNKNOWN';
+  const isGrFailed = grStatus === 'FAILED' || (!grStatus && showGrCard);
+  const canRetryGr =
+    (currentRole === 'MASTER' || currentRole === 'ADMIN') &&
+    Boolean(onRetryGr) &&
+    showGrCard &&
+    (isGrFailed || isGrUnknown);
+  const grTitle = isGrSent
+    ? 'ส่งรับสินค้า (GR) เข้า D365 แล้ว'
+    : isGrPending
+      ? 'กำลังส่งรับสินค้า (GR) ไป D365...'
+      : isGrUnknown
+        ? 'ส่งรับสินค้า (GR) — ไม่ทราบผล (ต้องตรวจใน D365)'
+        : 'ส่งรับสินค้า (GR) ไม่สำเร็จ';
+  const grMessage =
+    job.d365GrMessage || (isGrSent ? '' : 'ยังไม่ได้ส่งรับสินค้า (GR) ไป D365');
+
   return (
     <>
+      {/* ─── D365 Receive GR Status Card ─── */}
+      {showGrCard && (
+        <div
+          className={`p-3 rounded-2xl border flex items-start justify-between gap-3 text-xs ${
+            isGrSent
+              ? 'bg-emerald-50/60 border-emerald-200'
+              : isGrPending
+                ? 'bg-sky-50/70 border-sky-200'
+                : 'bg-red-50/70 border-red-200'
+          }`}
+        >
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <div
+              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 text-white ${
+                isGrSent ? 'bg-emerald-600' : isGrPending ? 'bg-sky-600' : 'bg-red-600'
+              }`}
+            >
+              {isGrPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <PackageCheck className="w-3.5 h-3.5" />}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-bold text-gray-900 text-xs">{grTitle}</span>
+                {job.d365GrRef && (
+                  <span className="font-mono font-bold text-[10px] px-2 py-0.5 rounded bg-white border border-gray-200 text-gray-800">
+                    {job.d365GrRef}
+                  </span>
+                )}
+              </div>
+              {grMessage && (
+                <p className="text-[11px] text-gray-600 mt-0.5 break-words">{grMessage}</p>
+              )}
+            </div>
+          </div>
+          {canRetryGr && (
+            <button
+              type="button"
+              disabled={isRetryingGr}
+              onClick={onRetryGr}
+              className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRetryingGr ? 'animate-spin' : ''}`} />
+              <span>{isRetryingGr ? 'กำลังส่ง...' : 'ส่ง GR อีกครั้ง'}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* ─── D365 F&O PO Status Card ─── */}
       {showPoCard && (
         <div

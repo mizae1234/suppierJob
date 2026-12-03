@@ -293,11 +293,20 @@ describe('validation: users, branches, suppliers, invoices schemas', () => {
       createInvoiceSchema.safeParse({
         supplierId: 'sup-1',
         companyId: 'comp-1',
-        jobIds: ['job-1', 'job-2'],
+        jobIds: ['job-1'],
         dueDate: '2026-12-21',
         notes: 'วางบิลประจำเดือน',
       }).success
     ).toBe(true);
+
+    // วางบิลได้ครั้งละ 1 ใบงานเท่านั้น (1 ใบวางบิล = 1 ใบงาน = 1 PO)
+    expect(
+      createInvoiceSchema.safeParse({
+        supplierId: 'sup-1',
+        companyId: 'comp-1',
+        jobIds: ['job-1', 'job-2'],
+      }).success
+    ).toBe(false);
 
     expect(
       createInvoiceSchema.safeParse({

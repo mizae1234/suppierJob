@@ -152,7 +152,12 @@ interface AppContextType {
     jobId: string,
     vendorInvoiceNumber: string
   ) => Promise<{ success: boolean; error?: string; job?: Partial<Job> }>;
-  createInvoice: (params: CreateInvoiceParams) => Promise<{ success: boolean; error?: string; invoice?: Invoice }>;
+  createInvoice: (params: CreateInvoiceParams) => Promise<{
+    success: boolean;
+    error?: string;
+    invoice?: Invoice;
+    grSummary?: { success: boolean; status: string; message: string; receivedNo?: string };
+  }>;
   refreshData: () => Promise<void>;
   refreshJobs: () => Promise<void>;
   refreshJob: (id: string) => Promise<Job | null>;
@@ -993,7 +998,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (res.ok && data.success) {
         // Jobs become INVOICED with D365 PO numbers + new invoice → refresh jobs + invoices
         await Promise.all([fetchJobs(), fetchInvoices()]);
-        return { success: true, invoice: data.invoice };
+        return { success: true, invoice: data.invoice, grSummary: data.grSummary };
       }
       // กรณีเปิด PO ล้มเหลวบางงาน (หรือเปิดสำเร็จไปบางส่วนก่อนพลาด) → รีเฟรชสถานะใบงานเพื่อให้เห็นเลข PO / สถานะ FAILED ล่าสุด
       void fetchJobs({ full: false });

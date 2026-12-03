@@ -43,6 +43,7 @@ export function useJobDrawerActions({
   const [cancellingItemId, setCancellingItemId] = useState<string | null>(null);
   const [isRetryingPo, setIsRetryingPo] = useState(false);
   const [isRetryingTransfer, setIsRetryingTransfer] = useState(false);
+  const [isRetryingGr, setIsRetryingGr] = useState(false);
   const [cancelModalState, setCancelModalState] = useState<CancelModalState>({
     isOpen: false,
     type: 'JOB',
@@ -189,6 +190,37 @@ export function useJobDrawerActions({
     }
   };
 
+  const handleRetryGr = async () => {
+    if (!activeJob) return;
+    let confirmChecked = false;
+    if (activeJob.d365GrStatus === 'UNKNOWN') {
+      confirmChecked = window.confirm(
+        'การส่ง GR ครั้งก่อนไม่ได้รับคำตอบจาก D365 (อาจถูกรับเข้าคิวแล้ว)\nคุณตรวจสอบใน D365 แล้วว่ายังไม่มีรายการรับสินค้าของ PO นี้ ใช่หรือไม่?'
+      );
+      if (!confirmChecked) return;
+    }
+    setIsRetryingGr(true);
+    try {
+      const res = await fetch(`/api/jobs/${activeJob.id}/d365-gr`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmChecked }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message || 'ส่งรับสินค้า (GR) เข้า D365 เรียบร้อยแล้ว', 'success');
+      } else {
+        showToast(data.error || data.message || 'ส่งรับสินค้า (GR) ไม่สำเร็จ', 'error');
+      }
+      const refreshed = await refreshJob(activeJob.id);
+      if (refreshed) setDetailJob(refreshed);
+    } catch {
+      showToast('เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์', 'error');
+    } finally {
+      setIsRetryingGr(false);
+    }
+  };
+
   // Handlers for Admin / Branch cancelling job or single vehicle item
   const handleOpenCancelEntireJob = () => {
     if (!activeJob) return;
@@ -273,6 +305,8 @@ export function useJobDrawerActions({
     handleRetryPo,
     isRetryingTransfer,
     handleRetryTransfer,
+    isRetryingGr,
+    handleRetryGr,
     isCancellingJob,
     cancellingItemId,
     cancelModalState,

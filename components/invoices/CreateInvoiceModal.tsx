@@ -6,8 +6,15 @@ import { useApp } from '@/context/AppContext';
 import { getJobTotalCost, getOwnerBranchCorporateInfo } from '@/lib/job-utils';
 import { formatThaiDate } from '@/lib/date-utils';
 import { getInvoiceUpdateStatusMeta, isJobInvoiceUpdated } from '@/lib/invoice-workflow';
-import { Receipt, AlertCircle, X, Check, Sparkles, Truck, Building2, Layers, Lock } from 'lucide-react';
+import { Receipt, AlertCircle, X, Check, Sparkles, Truck, Building2, Lock } from 'lucide-react';
 import CustomDropdown, { DropdownOption } from '@/components/ui/CustomDropdown';
+
+export interface CreateInvoiceGrSummary {
+  success: boolean;
+  status: string;
+  message: string;
+  receivedNo?: string;
+}
 
 export interface CreateInvoiceModalProps {
   isOpen: boolean;
@@ -22,8 +29,8 @@ export interface CreateInvoiceModalProps {
     jobIds: string[];
     dueDate: string;
     notes?: string;
-  }) => Promise<{ success: boolean; invoice?: Invoice; error?: string }>;
-  onSuccess: (invoice: Invoice, allInvoices?: Invoice[]) => void;
+  }) => Promise<{ success: boolean; invoice?: Invoice; error?: string; grSummary?: CreateInvoiceGrSummary }>;
+  onSuccess: (invoice: Invoice, allInvoices?: Invoice[], grSummary?: CreateInvoiceGrSummary) => void;
 }
 
 export function CreateInvoiceModal({
@@ -117,50 +124,20 @@ export function CreateInvoiceModal({
     () => billableEligibleJobs.filter(j => selectedJobIds.includes(j.id)),
     [billableEligibleJobs, selectedJobIds]
   );
-  const selectedOwnerGroups = useMemo(
-    () => groupJobsByOwnerBranch(selectedJobs),
-    [groupJobsByOwnerBranch, selectedJobs]
-  );
   const subtotal = selectedJobs.reduce((sum, j) => sum + getJobTotalCost(j), 0);
   const vat = hasVat ? Number((subtotal * 0.07).toFixed(2)) : 0;
   const total = Number((subtotal + vat).toFixed(2));
 
   if (!isOpen) return null;
 
+  // วางบิลได้ทีละ 1 ใบงาน (1 ใบวางบิล = 1 ใบงาน = 1 PO = 1 GR)
   const handleToggleJob = (job: Job) => {
     if (!isJobInvoiceUpdated(job)) {
       setErrorMessage(`กรุณาอัปเดตเลข Invoice ของใบงาน ${job.jobNumber} ก่อนเลือกออกใบวางบิล`);
       return;
     }
     setErrorMessage(null);
-    setSelectedJobIds(prev =>
-      prev.includes(job.id) ? prev.filter(id => id !== job.id) : [...prev, job.id]
-    );
-  };
-
-  const handleToggleGroup = (groupJobs: Job[]) => {
-    const billableIds = groupJobs.filter((j) => isJobInvoiceUpdated(j)).map(j => j.id);
-    if (billableIds.length === 0) {
-      setErrorMessage('ยังไม่มีงานในกลุ่มนี้ที่อัปเดตเลข Invoice แล้ว กรุณาอัปเดตเลข Invoice ก่อน');
-      return;
-    }
-    setErrorMessage(null);
-    const allChecked = billableIds.every(id => selectedJobIds.includes(id));
-    if (allChecked) {
-      setSelectedJobIds(prev => prev.filter(id => !billableIds.includes(id)));
-    } else {
-      setSelectedJobIds(prev => Array.from(new Set([...prev, ...billableIds])));
-    }
-  };
-
-  const handleSelectAllEligible = () => {
-    const billableIds = billableEligibleJobs.map(j => j.id);
-    if (billableIds.length === 0) return;
-    if (billableIds.every(id => selectedJobIds.includes(id))) {
-      setSelectedJobIds([]);
-    } else {
-      setSelectedJobIds(billableIds);
-    }
+    setSelectedJobIds(prev => (prev.includes(job.id) ? [] : [job.id]));
   };
 
   const handleSaveJobInvoice = async (job: Job) => {
@@ -187,42 +164,27 @@ export function CreateInvoiceModal({
     e.preventDefault();
     setErrorMessage(null);
 
-    if (selectedOwnerGroups.length === 0) {
-      setErrorMessage('กรุณาเลือกอย่างน้อย 1 รายการงานที่ Approved แล้ว');
+    const job = selectedJobs[0];
+    if (!job) {
+      setErrorMessage('กรุณาเลือกงานที่ Approved แล้ว 1 รายการ');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const created: Invoice[] = [];
-      const succeededIds = new Set<string>();
-      const failed: string[] = [];
-
-      for (const group of selectedOwnerGroups) {
-        const res = await onCreateInvoice({
-          companyCode: invoiceCompany,
-          supplierId: invoiceSupplierId,
-          jobIds: group.jobs.map(j => j.id),
-          dueDate,
-          notes: invoiceNotes,
-        });
-        if (res.success && res.invoice) {
-          created.push(res.invoice);
-          for (const j of group.jobs) succeededIds.add(j.id);
-        } else {
-          failed.push(`${group.branchCode}: ${res.error || 'สร้างใบวางบิลไม่สำเร็จ'}`);
-        }
-      }
-
-      if (succeededIds.size > 0) {
-        setSelectedJobIds(prev => prev.filter(id => !succeededIds.has(id)));
-      }
-
-      if (created.length > 0 && failed.length === 0) {
-        onSuccess(created[0], created);
+      const res = await onCreateInvoice({
+        companyCode: invoiceCompany,
+        supplierId: invoiceSupplierId,
+        jobIds: [job.id],
+        dueDate,
+        notes: invoiceNotes,
+      });
+      if (res.success && res.invoice) {
+        setSelectedJobIds([]);
+        onSuccess(res.invoice, [res.invoice], res.grSummary);
         onClose();
-      } else if (failed.length > 0) {
-        setErrorMessage(failed.join(' | '));
+      } else {
+        setErrorMessage(res.error || 'สร้างใบวางบิลไม่สำเร็จ');
       }
     } finally {
       setIsSubmitting(false);
@@ -317,19 +279,8 @@ export function CreateInvoiceModal({
           <div className="flex flex-col gap-2 mt-2">
             <div className="flex items-center justify-between">
               <span className="font-bold text-gray-800">
-                3. เลือกรายการงานที่สาขา Approve แล้ว (พร้อมวางบิล):
+                3. เลือกงานที่สาขา Approve แล้ว (วางบิลได้ทีละ 1 ใบงาน):
               </span>
-              {billableEligibleJobs.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleSelectAllEligible}
-                  className="text-xs font-bold text-[#0f5238] hover:underline"
-                >
-                  {billableEligibleJobs.every(j => selectedJobIds.includes(j.id))
-                    ? 'ยกเลิกเลือกทั้งหมด'
-                    : `เลือกที่อัปเดตแล้วทั้งหมด (${billableEligibleJobs.length})`}
-                </button>
-              )}
             </div>
 
             <div className="border border-gray-200 rounded-2xl max-h-72 overflow-y-auto p-1.5 space-y-2">
@@ -339,10 +290,6 @@ export function CreateInvoiceModal({
                 </div>
               ) : (
                 eligibleGroups.map(group => {
-                  const billableInGroup = group.jobs.filter(j => isJobInvoiceUpdated(j));
-                  const allGroupChecked =
-                    billableInGroup.length > 0 &&
-                    billableInGroup.every(j => selectedJobIds.includes(j.id));
                   return (
                     <div key={group.branchCode} className="rounded-xl border border-gray-100 overflow-hidden">
                       <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#f4f9f5] border-b border-gray-100">
@@ -354,15 +301,6 @@ export function CreateInvoiceModal({
                             {group.nameTh}
                           </span>
                         </div>
-                        {billableInGroup.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleGroup(group.jobs)}
-                            className="text-[10px] font-bold text-[#0f5238] hover:underline shrink-0 cursor-pointer"
-                          >
-                            {allGroupChecked ? 'ยกเลิกกลุ่มนี้' : `เลือกที่พร้อมออกบิล (${billableInGroup.length})`}
-                          </button>
-                        )}
                       </div>
                       <div className="divide-y divide-gray-100">
                         {group.jobs.map(job => {
@@ -388,7 +326,7 @@ export function CreateInvoiceModal({
                                     disabled={!updated}
                                     onClick={() => handleToggleJob(job)}
                                     title={updated ? 'เลือกใบงานเพื่อออกบิล' : 'กรุณาอัปเดตเลข Invoice ก่อนเลือกออกบิล'}
-                                    className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
+                                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
                                       !updated
                                         ? 'border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed'
                                         : isChecked
@@ -484,18 +422,9 @@ export function CreateInvoiceModal({
 
           {/* Pricing Preview Summary */}
           <div className="p-4 bg-gray-50 rounded-2xl flex flex-col gap-2">
-            {selectedOwnerGroups.length > 1 && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-[#0f5238] mb-1">
-                <Layers className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  ระบบจะแยกสร้างเป็น {selectedOwnerGroups.length} ใบวางบิลอัตโนมัติตามสาขาเจ้าของรถ (
-                  {selectedOwnerGroups.map(g => g.branchCode).join(', ')})
-                </span>
-              </div>
-            )}
             <div className="flex justify-between text-gray-600">
-              <span>จำนวนงานที่เลือก:</span>
-              <span className="font-bold">{selectedJobs.length} รายการ</span>
+              <span>ใบงานที่เลือก:</span>
+              <span className="font-bold font-mono">{selectedJobs[0]?.jobNumber || '-'}</span>
             </div>
             <div className="flex justify-between text-gray-600">
               <span>ยอดรวมก่อนภาษี (Subtotal):</span>
@@ -555,10 +484,8 @@ export function CreateInvoiceModal({
               className="px-6 py-2 rounded-xl text-xs font-bold bg-[#0f5238] text-white hover:bg-[#0a3d28] disabled:opacity-50 disabled:cursor-not-allowed shadow-xs cursor-pointer"
             >
               {isSubmitting
-                ? 'กำลังเปิด PO ใน D365 และสร้างใบวางบิล...'
-                : selectedOwnerGroups.length > 1
-                  ? `ยืนยันสร้าง ${selectedOwnerGroups.length} ใบวางบิล`
-                  : 'ยืนยันการสร้างใบวางบิล'}
+                ? 'กำลังเปิด PO, สร้างใบวางบิล และส่ง GR ไป D365...'
+                : 'ยืนยันการสร้างใบวางบิล'}
             </button>
           </div>
         </form>

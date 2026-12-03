@@ -273,6 +273,9 @@ model Job {
   // บันทึก Log การยิงเปิด Purchase Order (D365 Interface)
   d365PoLogs       D365PoLog[]
 
+  // บันทึก Log การยิงรับสินค้า (D365 Receive GR / RecieveConfirmation)
+  d365GrLogs       D365GrLog[]
+
   // ค่าใช้จ่ายและการวางบิล
   estimatedCost        Float?
   actualCost           Float?
@@ -295,6 +298,12 @@ model Job {
   d365TransferMessage String?
   d365TransferSentAt  DateTime?
 
+  // บันทึกการส่งรับสินค้า (D365 Receive GR) หลังเปิด PO ตอนออกใบวางบิล
+  d365GrStatus   String?    // PENDING, SENT, FAILED, UNKNOWN
+  d365GrRef      String?    // ReceivedNo ที่ส่งไป (= เลขใบวางบิล)
+  d365GrMessage  String?
+  d365GrSentAt   DateTime?
+
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
@@ -314,6 +323,7 @@ model Job {
   @@index([initialInvoiceNumber])
   @@index([invoiceUpdateStatus])
   @@index([d365PoNumber])
+  @@index([d365GrStatus])
 }
 
 // รายการคันรถใน Car Wash Order
@@ -528,6 +538,42 @@ model D365PoLog {
   @@index([companyCode])
   @@index([vendorAccount])
   @@index([purchId])
+  @@index([createdAt])
+}
+
+// ประวัติการยิงรับสินค้า (D365 Receive GR / RecieveConfirmation) ทุกครั้ง (ทั้งสำเร็จและล้มเหลว)
+model D365GrLog {
+  id             String   @id @default(uuid())
+  jobId          String
+  job            Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  jobNumber      String
+  invoiceId      String?
+  invoiceNumber  String?  // ReceivedNo ที่ส่งไป
+  poNumber       String?  // PoNo
+  trigger        String   // AUTO_INVOICE, MANUAL_RETRY
+
+  companyCode    String?
+  vendorAccount  String?
+
+  status         String   // SENT, FAILED, UNKNOWN
+  d365Status     String?  // Status จาก D365 เช่น Waiting, Success
+  httpStatus     Int?
+  message        String?  @db.NVarChar(Max)
+  requestUrl     String?
+  requestPayload String?  @db.NVarChar(Max)
+  responseBody   String?  @db.NVarChar(Max)
+  durationMs     Int?
+
+  actorId        String?
+  actorName      String?
+  actorRole      String?
+
+  createdAt      DateTime @default(now())
+
+  @@index([jobId])
+  @@index([invoiceId])
+  @@index([poNumber])
+  @@index([status])
   @@index([createdAt])
 }
 

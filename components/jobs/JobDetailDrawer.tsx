@@ -63,6 +63,8 @@ export function JobDetailDrawer({
     handleRetryPo,
     isRetryingTransfer,
     handleRetryTransfer,
+    isRetryingGr,
+    handleRetryGr,
     isCancellingJob,
     cancellingItemId,
     cancelModalState,
@@ -159,8 +161,10 @@ export function JobDetailDrawer({
               currentRole={currentRole}
               isRetryingPo={isRetryingPo}
               isRetryingTransfer={isRetryingTransfer}
+              isRetryingGr={isRetryingGr}
               onRetryPo={handleRetryPo}
               onRetryTransfer={handleRetryTransfer}
+              onRetryGr={handleRetryGr}
             />
 
             {/* ─── Reject Reason Alert & Compact Workflow Stepper ─── */}

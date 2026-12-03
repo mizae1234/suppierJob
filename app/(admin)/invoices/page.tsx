@@ -538,9 +538,18 @@ export default function InvoiceManagementPage() {
         currentRole={currentRole}
         currentSupplierId={currentSupplierId}
         onCreateInvoice={createInvoice}
-        onSuccess={(inv, allInvoices) =>
-          setPreviewInvoices(allInvoices && allInvoices.length > 0 ? allInvoices : [inv])
-        }
+        onSuccess={(inv, allInvoices, grSummary) => {
+          if (grSummary && !grSummary.success) {
+            showToast(
+              `ออกใบวางบิล ${inv.invoiceNumber} แล้ว แต่ส่งรับสินค้า (GR) ไม่สำเร็จ: ${grSummary.message} — กดส่ง GR ซ้ำได้ที่รายละเอียดใบงาน`,
+              'warning',
+              9000
+            );
+          } else if (grSummary?.success) {
+            showToast(`ออกใบวางบิล ${inv.invoiceNumber} และส่งรับสินค้า (GR) เข้า D365 เรียบร้อยแล้ว`, 'success', 5500);
+          }
+          setPreviewInvoices(allInvoices && allInvoices.length > 0 ? allInvoices : [inv]);
+        }}
       />
 
       {/* Invoice Document Lightbox / Print Preview (Single or Batch) */}

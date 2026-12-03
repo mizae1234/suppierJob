@@ -307,6 +307,12 @@ export interface Job {
   d365TransferMessage?: string | null;
   d365TransferSentAt?: string | null;
 
+  // D365 Receive GR (RecieveConfirmation) — ส่งหลังเปิด PO ตอนออกใบวางบิล
+  d365GrStatus?: 'PENDING' | 'SENT' | 'FAILED' | 'UNKNOWN' | string | null;
+  d365GrRef?: string | null;
+  d365GrMessage?: string | null;
+  d365GrSentAt?: string | null;
+
   createdAt: string;
   updatedAt: string;
 }

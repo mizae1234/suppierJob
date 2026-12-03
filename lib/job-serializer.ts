@@ -270,6 +270,11 @@ export function serializeJob(job: SerializableJob) {
     d365TransferStatus: job.d365TransferStatus ?? null,
     d365TransferMessage: job.d365TransferMessage ?? null,
     d365TransferSentAt: job.d365TransferSentAt?.toISOString() ?? null,
+    // D365 Receive GR (RecieveConfirmation)
+    d365GrStatus: job.d365GrStatus ?? null,
+    d365GrRef: job.d365GrRef ?? null,
+    d365GrMessage: job.d365GrMessage ?? null,
+    d365GrSentAt: job.d365GrSentAt?.toISOString() ?? null,
     // Activities / Timeline (ไม่ได้ include → [] เพื่อให้ .activities เป็น array เสมอ)
     activities: activities.map((a) => ({
       id: a.id,
