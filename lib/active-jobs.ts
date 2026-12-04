@@ -22,6 +22,7 @@ export interface ActiveJobRef {
   itemId?: string;
   verifiedAt?: string | null;
   requestedById?: string | null;
+  supplierId?: string | null;
   canCancel?: boolean;
 }
 
@@ -63,7 +64,7 @@ export async function getActiveJobsByVin(
       id: true,
       vin: true, 
       verifiedAt: true,
-      job: { select: { id: true, jobNumber: true, jobType: true, verifiedAt: true, requestedById: true } } 
+      job: { select: { id: true, jobNumber: true, jobType: true, verifiedAt: true, requestedById: true, supplierId: true } } 
     },
   });
   // Legacy single-car slide jobs that only stored Job.vin (no per-car items)
@@ -74,7 +75,7 @@ export async function getActiveJobsByVin(
       status: { notIn: CLOSED_JOB_STATUSES },
       carWashItems: { none: {} },
     },
-    select: { id: true, jobNumber: true, jobType: true, vin: true, verifiedAt: true, requestedById: true },
+    select: { id: true, jobNumber: true, jobType: true, vin: true, verifiedAt: true, requestedById: true, supplierId: true },
   });
 
   let items: Awaited<ReturnType<typeof findItems>> = [];
@@ -102,6 +103,7 @@ export async function getActiveJobsByVin(
         itemId: it.id,
         verifiedAt: it.verifiedAt ? it.verifiedAt.toISOString() : null,
         requestedById: it.job.requestedById,
+        supplierId: it.job.supplierId,
         canCancel: !isVerified,
       });
     }
@@ -116,6 +118,7 @@ export async function getActiveJobsByVin(
         jobType: j.jobType,
         verifiedAt: j.verifiedAt ? j.verifiedAt.toISOString() : null,
         requestedById: j.requestedById,
+        supplierId: j.supplierId,
         canCancel: !isVerified,
       });
     }

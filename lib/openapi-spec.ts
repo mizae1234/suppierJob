@@ -166,43 +166,6 @@ export const openApiSpec = {
         },
       },
     },
-    '/api/auth/check-user': {
-      post: {
-        tags: ['Authentication'],
-        summary: 'ตรวจสอบสถานะบัญชีก่อนล็อกอิน',
-        security: [],
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['username'],
-                properties: {
-                  username: { type: 'string', example: 'branch-ayutthaya' },
-                },
-              },
-            },
-          },
-        },
-        responses: {
-          200: {
-            description: 'ผลการตรวจสอบบัญชี',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  properties: {
-                    exists: { type: 'boolean' },
-                    mustChangePassword: { type: 'boolean' },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
 
     // ----------------------------------------------------
     // Jobs

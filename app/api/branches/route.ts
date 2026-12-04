@@ -4,16 +4,16 @@ import { requireAuth } from '@/lib/auth';
 import { logAuditFromUser } from '@/lib/audit-log';
 import { createBranchSchema, parseBody } from '@/lib/validation';
 
-// GET: ดึงรายการสาขาทั้งหมดพร้อมสถิติจำนวนรถ จำนวนผู้ใช้งาน และจำนวนงาน
+// GET: ดึงรายการสาขาพร้อมสถิติภายใน (เฉพาะพนักงานภายใน — ไม่อนุญาต SUPPLIER)
 export async function GET(request: NextRequest) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, ['MASTER', 'ADMIN', 'BRANCH']);
   if (auth.response) return auth.response;
   const { user } = auth;
 
   try {
     const whereClause =
-      user.role === 'BRANCH' && user.branchId
-        ? { id: user.branchId }
+      user.role === 'BRANCH'
+        ? { id: user.branchId || '__none__' }
         : user.role === 'ADMIN' && user.companyId
         ? { companyId: user.companyId }
         : {};
@@ -41,14 +41,16 @@ export async function GET(request: NextRequest) {
     const activeJobs = await prisma.job.findMany({
       where: {
         status: { in: ['PENDING_SUPPLIER', 'IN_PROGRESS', 'WAITING_APPROVAL'] },
-        ...(user.role === 'BRANCH' && user.branchId
-          ? {
-              OR: [
-                { branchId: user.branchId },
-                { pickupBranchId: user.branchId },
-                { destBranchId: user.branchId },
-              ],
-            }
+        ...(user.role === 'BRANCH'
+          ? user.branchId
+            ? {
+                OR: [
+                  { branchId: user.branchId },
+                  { pickupBranchId: user.branchId },
+                  { destBranchId: user.branchId },
+                ],
+              }
+            : { id: '__none__' }
           : user.role === 'ADMIN' && user.companyId
           ? { companyId: user.companyId }
           : {}),

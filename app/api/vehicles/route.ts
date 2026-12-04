@@ -111,7 +111,14 @@ export async function GET(request: NextRequest) {
 
     // Format for frontend compatibility
     const formatted = vehicles.map(v => {
-      const activeJobRef = activeJobs.get(v.vin);
+      const rawActiveJobRef = activeJobs.get(v.vin);
+      // ป้องกันการรั่วไหลเลขใบงานข้ามคู่ค้า: SUPPLIER เห็น activeJob เฉพาะงานของตัวเองเท่านั้น
+      const activeJobRef =
+        user.role === 'SUPPLIER' &&
+        rawActiveJobRef &&
+        rawActiveJobRef.supplierId !== user.supplierId
+          ? undefined
+          : rawActiveJobRef;
       const isCrossCompanyBranchView =
         user.role === 'BRANCH' && (!user.companyId || v.companyId !== user.companyId);
 
@@ -182,7 +189,14 @@ export async function GET(request: NextRequest) {
         d365Reserved: v.d365Reserved,
         lastSyncedAt: v.lastSyncedAt,
         activeJob: activeJobRef
-          ? { ...activeJobRef, canCancel: canUserCancelActiveJob }
+          ? {
+              jobId: activeJobRef.jobId,
+              jobNumber: activeJobRef.jobNumber,
+              jobType: activeJobRef.jobType,
+              itemId: activeJobRef.itemId,
+              verifiedAt: activeJobRef.verifiedAt,
+              canCancel: canUserCancelActiveJob,
+            }
           : null,
       };
     });

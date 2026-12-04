@@ -30,6 +30,9 @@ export async function GET(request: NextRequest) {
           { destBranchId: user.branchId },
           { vehicle: { currentBranchId: user.branchId } },
         ];
+      } else {
+        // fail-closed หากบัญชี BRANCH ไม่ได้ผูกสาขา
+        where.job = { companyId: user.companyId || '__none__' };
       }
     } else if (user.role === 'ADMIN') {
       const targetCompanyId = user.companyId || companyId;

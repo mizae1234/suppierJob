@@ -5,7 +5,6 @@ import { verifySessionToken, SESSION_COOKIE } from './lib/session';
 const PUBLIC_API = [
   '/api/auth/login',
   '/api/auth/logout',
-  '/api/auth/check-user',
 ];
 const STATIC_FILE = /\.(png|jpe?g|svg|webp|gif|ico)$/i;
 
@@ -18,7 +17,6 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/_next') ||
     pathname === '/favicon.ico' ||
     PUBLIC_API.includes(pathname) ||
-    (pathname === '/api/suppliers' && request.method === 'GET') ||
     (!isApi && STATIC_FILE.test(pathname))
   ) {
     return NextResponse.next();

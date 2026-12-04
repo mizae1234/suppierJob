@@ -4,17 +4,21 @@ import { requireAuth } from '@/lib/auth';
 import { logAuditFromUser } from '@/lib/audit-log';
 import { parseBody, updateBranchSchema } from '@/lib/validation';
 
-// GET: ดึงข้อมูลรายละเอียดของสาขาเดี่ยว
+// GET: ดึงข้อมูลรายละเอียดของสาขาเดี่ยว (เฉพาะพนักงานภายใน — ไม่อนุญาต SUPPLIER)
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAuth(request);
+  const auth = await requireAuth(request, ['MASTER', 'ADMIN', 'BRANCH']);
   if (auth.response) return auth.response;
   const { user } = auth;
 
   try {
     const { id } = await params;
+
+    if (user.role === 'BRANCH' && (!user.branchId || user.branchId !== id)) {
+      return NextResponse.json({ error: 'คุณไม่มีสิทธิ์เข้าถึงสาขานี้' }, { status: 403 });
+    }
 
     const branch = await prisma.branch.findUnique({
       where: { id },

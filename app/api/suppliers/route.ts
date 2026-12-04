@@ -1,25 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getSessionUser } from '@/lib/auth';
+import { requireAuth } from '@/lib/auth';
 
 export async function GET(request: NextRequest) {
-  const user = await getSessionUser(request);
+  const auth = await requireAuth(request);
+  if (auth.response) return auth.response;
+  const { user } = auth;
 
-  // ผู้ที่ยังไม่ login (หน้า Login ใช้เลือก Supplier) → ส่งเฉพาะ id/code/name
-  // ห้ามส่งข้อมูลติดต่อ, ตารางราคา, รหัส Vendor D365 ให้คนนอก
-  if (!user) {
-    try {
-      const suppliers = await prisma.supplier.findMany({
-        where: { isActive: true },
-        select: { id: true, code: true, name: true },
-        orderBy: { name: 'asc' },
-      });
-      return NextResponse.json({ suppliers });
-    } catch (error) {
-      console.error('GET /api/suppliers (public) error:', error);
-      return NextResponse.json({ error: 'ไม่สามารถดึงข้อมูล Supplier ได้' }, { status: 500 });
-    }
-  }
   try {
     const whereCondition: { isActive: boolean; id?: string } = { isActive: true };
     if (user && user.role === 'SUPPLIER') {
