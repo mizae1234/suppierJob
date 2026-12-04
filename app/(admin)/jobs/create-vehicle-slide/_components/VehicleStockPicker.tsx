@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import TagSearch from '@/components/ui/TagSearch';
 import { CustomDropdown, DropdownOption } from '@/components/ui/CustomDropdown';
+import { normalizeBranchCode, resolveEffectiveOwnerBranchCode } from '@/lib/job-owner-branch';
 import type { Branch, UserRole, Vehicle } from '@/types';
 import { getBranchShortLabel, type SoldSlideVehicleItem } from '../_utils';
 
@@ -215,6 +216,18 @@ export default function VehicleStockPicker({
                 'ไม่ระบุสาขา';
               const branchCode = getBranchShortLabel(v.currentBranchCode, v.currentBranchName);
               const isEv7 = v.companyCode === 'EV7' || branchCode === 'EV7';
+              const ownerCode = resolveEffectiveOwnerBranchCode({
+                d365SiteId: v.d365SiteId,
+                ownerBranchCode: v.ownerBranchCode,
+                currentBranchCode: v.currentBranchCode,
+              });
+              const parkedBranchCode = normalizeBranchCode(v.currentBranchCode);
+              const hasDistinctOwnerBranch = Boolean(
+                ownerCode && parkedBranchCode && ownerCode !== parkedBranchCode
+              );
+              const ownerBranchName = ownerCode
+                ? branches.find((b) => b.code.trim().toUpperCase() === ownerCode)?.name
+                : undefined;
 
               return (
                 <div
@@ -260,17 +273,31 @@ export default function VehicleStockPicker({
                         <span className="font-mono text-xs font-bold text-gray-900 truncate">{v.vin}</span>
                       )}
 
-                      {/* Branch badge */}
-                      <span
-                        className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold shrink-0 border ${
-                          isEv7
-                            ? 'bg-emerald-50 text-[#0f5238] border-emerald-300'
-                            : 'bg-blue-50 text-blue-700 border-blue-200/80'
-                        }`}
-                        title={branchDisplay}
-                      >
-                        {branchCode}
-                      </span>
+                      {/* Owner & Parked Branch badges */}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {hasDistinctOwnerBranch && ownerCode && (
+                          <span
+                            className="text-[9px] px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-bold shrink-0 whitespace-nowrap"
+                            title={
+                              ownerBranchName
+                                ? `สาขาเจ้าของรถต้นสังกัด (เปิด PO): ${ownerCode} · ${ownerBranchName}`
+                                : `สาขาเจ้าของรถต้นสังกัด (เปิด PO): ${ownerCode}`
+                            }
+                          >
+                            เจ้าของ: {getBranchShortLabel(ownerCode)}
+                          </span>
+                        )}
+                        <span
+                          className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold shrink-0 border ${
+                            isEv7
+                              ? 'bg-emerald-50 text-[#0f5238] border-emerald-300'
+                              : 'bg-blue-50 text-blue-700 border-blue-200/80'
+                          }`}
+                          title={`จุดที่รถจอดอยู่ปัจจุบัน: ${branchDisplay}`}
+                        >
+                          {branchCode}
+                        </span>
+                      </div>
                     </div>
 
                     {/* Secondary row: VIN (only shown if license plate exists above) */}
@@ -407,12 +434,29 @@ export default function VehicleStockPicker({
                   <p className="font-mono text-xs text-emerald-200 mt-0.5 truncate">
                     {selectedVehicles[0].vin}
                   </p>
-                  {soldVehicleMap[selectedVehicles[0].vin] && (
-                    <span className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-100 border border-amber-300/40 font-mono text-[11px] font-bold">
-                      <FileText className="w-3 h-3" />
-                      SI: {soldVehicleMap[selectedVehicles[0].vin].siNumber}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                    {soldVehicleMap[selectedVehicles[0].vin] && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-100 border border-amber-300/40 font-mono text-[11px] font-bold">
+                        <FileText className="w-3 h-3" />
+                        SI: {soldVehicleMap[selectedVehicles[0].vin].siNumber}
+                      </span>
+                    )}
+                    {(() => {
+                      const sv = selectedVehicles[0];
+                      const svOwner = resolveEffectiveOwnerBranchCode({
+                        d365SiteId: sv.d365SiteId,
+                        ownerBranchCode: sv.ownerBranchCode,
+                        currentBranchCode: sv.currentBranchCode,
+                      });
+                      const svParked = normalizeBranchCode(sv.currentBranchCode);
+                      if (!svOwner || !svParked || svOwner === svParked) return null;
+                      return (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-400/25 text-indigo-100 border border-indigo-300/40 text-[11px] font-bold">
+                          เจ้าของรถ (PO): {getBranchShortLabel(svOwner)}
+                        </span>
+                      );
+                    })()}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -454,6 +498,20 @@ export default function VehicleStockPicker({
                             SI: {soldInfo.siNumber}
                           </span>
                         )}
+                        {(() => {
+                          const svOwner = resolveEffectiveOwnerBranchCode({
+                            d365SiteId: sv.d365SiteId,
+                            ownerBranchCode: sv.ownerBranchCode,
+                            currentBranchCode: sv.currentBranchCode,
+                          });
+                          const svParked = normalizeBranchCode(sv.currentBranchCode);
+                          if (!svOwner || !svParked || svOwner === svParked) return null;
+                          return (
+                            <span className="px-1.5 py-0.2 rounded bg-indigo-400/25 text-indigo-100 border border-indigo-300/40 text-[10px] font-bold shrink-0">
+                              เจ้าของ: {getBranchShortLabel(svOwner)}
+                            </span>
+                          );
+                        })()}
                       </div>
                       <p className="text-[11px] text-emerald-200 truncate">
                         {sv.model} • {sv.color}
