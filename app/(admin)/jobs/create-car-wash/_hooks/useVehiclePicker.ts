@@ -1,13 +1,17 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { useToast } from '@/components/ui/Toast';
+import { resolveEffectiveOwnerBranchCode } from '@/lib/job-owner-branch';
 import { Vehicle } from '@/types';
 import { CarCategory, SelectedWashItem, SupplierServiceOption } from '../_types';
-import { createWashItemFromVehicle } from '../_utils';
+import { createWashItemFromVehicle, getBranchShortLabel } from '../_utils';
 
 interface UseVehiclePickerParams {
   vehicles: Vehicle[];
   selectedBranchId: string;
+  selectedBranchCode?: string;
+  lockedOwnerBranchCode: string | null;
   carCategory: CarCategory;
   selectedItems: SelectedWashItem[];
   setSelectedItems: React.Dispatch<React.SetStateAction<SelectedWashItem[]>>;
@@ -18,12 +22,15 @@ interface UseVehiclePickerParams {
 export function useVehiclePicker({
   vehicles,
   selectedBranchId,
+  selectedBranchCode,
+  lockedOwnerBranchCode,
   carCategory,
   selectedItems,
   setSelectedItems,
   categoryServices,
   supplierServices,
 }: UseVehiclePickerParams) {
+  const { showToast } = useToast();
   // VIN & License Plate search tags
   const [searchTags, setSearchTags] = useState<string[]>([]);
 
@@ -164,10 +171,24 @@ export function useVehiclePicker({
     [filteredVehicles]
   );
 
+  // เฉพาะรถที่มีสาขาเจ้าของรถตรงกับที่ล็อกไว้ (ถ้ามีการเลือกคันแรกแล้ว)
+  const compatibleSelectableVehicles = useMemo(() => {
+    if (!lockedOwnerBranchCode) return selectableVehicles;
+    return selectableVehicles.filter(v => {
+      const ownerCode = resolveEffectiveOwnerBranchCode({
+        d365SiteId: v.d365SiteId,
+        ownerBranchCode: v.ownerBranchCode,
+        currentBranchCode: v.currentBranchCode,
+        fallbackBranchCode: selectedBranchCode,
+      });
+      return !ownerCode || ownerCode === lockedOwnerBranchCode;
+    });
+  }, [selectableVehicles, lockedOwnerBranchCode, selectedBranchCode]);
+
   // Select all filtered vehicles state and handlers
   const isAllFilteredSelected =
-    selectableVehicles.length > 0 &&
-    selectableVehicles.every(v => selectedItems.some(it => it.vin === v.vin));
+    compatibleSelectableVehicles.length > 0 &&
+    compatibleSelectableVehicles.every(v => selectedItems.some(it => it.vin === v.vin));
   const someFilteredSelected = filteredVehicles.some(v =>
     selectedItems.some(it => it.vin === v.vin)
   );
@@ -178,12 +199,49 @@ export function useVehiclePicker({
       const filteredVins = new Set(filteredVehicles.map(v => v.vin));
       setSelectedItems(prev => prev.filter(it => !filteredVins.has(it.vin)));
     } else {
-      // Add all missing filtered vehicles to selected items
+      const anchorVehicle = selectableVehicles[0];
+      const anchorOwnerCode =
+        lockedOwnerBranchCode ||
+        (anchorVehicle
+          ? resolveEffectiveOwnerBranchCode({
+              d365SiteId: anchorVehicle.d365SiteId,
+              ownerBranchCode: anchorVehicle.ownerBranchCode,
+              currentBranchCode: anchorVehicle.currentBranchCode,
+              fallbackBranchCode: selectedBranchCode,
+            })
+          : null);
+
+      const targetVehicles = selectableVehicles.filter(v => {
+        if (!anchorOwnerCode) return true;
+        const ownerCode = resolveEffectiveOwnerBranchCode({
+          d365SiteId: v.d365SiteId,
+          ownerBranchCode: v.ownerBranchCode,
+          currentBranchCode: v.currentBranchCode,
+          fallbackBranchCode: selectedBranchCode,
+        });
+        return !ownerCode || ownerCode === anchorOwnerCode;
+      });
+
       const existingVins = new Set(selectedItems.map(it => it.vin));
-      const toAdd: SelectedWashItem[] = selectableVehicles
+      const toAdd: SelectedWashItem[] = targetVehicles
         .filter(v => !existingVins.has(v.vin))
-        .map(v => createWashItemFromVehicle(v, categoryServices, supplierServices, carCategory));
+        .map(v =>
+          createWashItemFromVehicle(
+            v,
+            categoryServices,
+            supplierServices,
+            carCategory,
+            selectedBranchCode
+          )
+        );
       setSelectedItems(prev => [...prev, ...toAdd]);
+
+      if (anchorOwnerCode && targetVehicles.length < selectableVehicles.length) {
+        showToast(
+          `เลือกเฉพาะรถที่มีสาขาเจ้าของรถ ${getBranchShortLabel(anchorOwnerCode)} (${targetVehicles.length} คัน) เพื่อให้เปิด PO ใน D365 ได้ถูกต้อง`,
+          'info'
+        );
+      }
     }
   };
 
@@ -197,7 +255,7 @@ export function useVehiclePicker({
     setSearchTags,
     isSearchingGlobal,
     filteredVehicles,
-    selectableVehicles,
+    selectableVehicles: compatibleSelectableVehicles,
     isAllFilteredSelected,
     someFilteredSelected,
     handleToggleSelectAllFiltered,

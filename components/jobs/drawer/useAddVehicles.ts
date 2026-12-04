@@ -3,8 +3,9 @@
 import { useState, useMemo } from 'react';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/components/ui/Toast';
-import { Job } from '@/types';
+import { Job, Vehicle } from '@/types';
 import { haversineDistance } from '@/lib/job-utils';
+import { resolveEffectiveOwnerBranchCode } from '@/lib/job-owner-branch';
 import { getSupplierWashConfig } from '@/lib/car-wash-rates';
 import { calculateSlideJobCost } from '@/lib/vehicle-slide-rates';
 
@@ -53,6 +54,44 @@ export function useAddVehicles({
     () => new Set(activeItemsInJob.map((i) => i.vin.toUpperCase())),
     [activeItemsInJob]
   );
+
+  // สาขาเจ้าของรถต้นสังกัดของใบงานเดิม (ใช้ล็อกให้เพิ่มได้เฉพาะรถเจ้าของเดียวกัน เพื่อเปิด PO ถูกนิติบุคคล)
+  const jobOwnerBranchCode = useMemo(() => {
+    if (!contextJob) return null;
+    const jobBranchCode =
+      contextJob.branchCode || branchMap.get(contextJob.branchId)?.code || null;
+    const firstActive = activeItemsInJob[0];
+    if (firstActive) {
+      const matchedVehicle = vehicles.find(
+        (v) => v.vin.toUpperCase() === firstActive.vin.toUpperCase()
+      );
+      return resolveEffectiveOwnerBranchCode({
+        d365SiteId: firstActive.vehicleSiteId || matchedVehicle?.d365SiteId,
+        ownerBranchCode: matchedVehicle?.ownerBranchCode,
+        currentBranchCode:
+          firstActive.vehicleBranchCode ||
+          matchedVehicle?.currentBranchCode ||
+          (matchedVehicle ? branchMap.get(matchedVehicle.currentBranchId)?.code : null),
+        fallbackBranchCode: jobBranchCode,
+      });
+    }
+    return resolveEffectiveOwnerBranchCode({
+      d365SiteId: contextJob.vehicle?.d365SiteId,
+      ownerBranchCode: contextJob.vehicle?.ownerBranchCode,
+      currentBranchCode: contextJob.vehicle?.currentBranchCode,
+      fallbackBranchCode: jobBranchCode,
+    });
+  }, [contextJob, activeItemsInJob, vehicles, branchMap]);
+
+  const getVehicleOwnerBranchCode = (v: Vehicle): string | null => {
+    const parkedCode = v.currentBranchCode || branchMap.get(v.currentBranchId)?.code || null;
+    return resolveEffectiveOwnerBranchCode({
+      d365SiteId: v.d365SiteId,
+      ownerBranchCode: v.ownerBranchCode,
+      currentBranchCode: parkedCode,
+      fallbackBranchCode: jobOwnerBranchCode,
+    });
+  };
 
   const targetOriginBranchId = contextJob
     ? contextJob.jobType === 'VEHICLE_SLIDE'
@@ -202,6 +241,33 @@ export function useAddVehicles({
   };
 
   const handleToggleAddVin = (vin: string) => {
+    const isAlreadySelected = selectedAddVins.includes(vin);
+    if (!isAlreadySelected) {
+      const targetVehicle = vehicles.find((v) => v.vin === vin);
+      if (targetVehicle && jobOwnerBranchCode) {
+        const vehicleOwnerCode = getVehicleOwnerBranchCode(targetVehicle);
+        if (vehicleOwnerCode && vehicleOwnerCode !== jobOwnerBranchCode) {
+          showToast(
+            `เพิ่มได้เฉพาะรถที่มีสาขาเจ้าของรถเดียวกัน (${jobOwnerBranchCode}) เพื่อเปิด PO ใน D365 (คันนี้เป็นรถของ ${vehicleOwnerCode})`,
+            'warning'
+          );
+          return;
+        }
+      }
+      // กรณีใบงานเดิมไม่มีรถเหลือแล้ว แต่กำลังเลือกหลายคันพร้อมกัน ให้เทียบกับคันแรกที่เลือก
+      if (targetVehicle && !jobOwnerBranchCode && selectedAddVins.length > 0) {
+        const firstSelectedVehicle = vehicles.find((v) => v.vin === selectedAddVins[0]);
+        const firstOwner = firstSelectedVehicle ? getVehicleOwnerBranchCode(firstSelectedVehicle) : null;
+        const clickedOwner = getVehicleOwnerBranchCode(targetVehicle);
+        if (firstOwner && clickedOwner && firstOwner !== clickedOwner) {
+          showToast(
+            `เพิ่มได้เฉพาะรถที่มีสาขาเจ้าของรถเดียวกัน (${firstOwner}) เพื่อเปิด PO ใน D365 (คันนี้เป็นรถของ ${clickedOwner})`,
+            'warning'
+          );
+          return;
+        }
+      }
+    }
     setSelectedAddVins((prev) =>
       prev.includes(vin) ? prev.filter((v) => v !== vin) : [...prev, vin]
     );
@@ -256,6 +322,8 @@ export function useAddVehicles({
     setShowAllBranchesForAdd,
     isSubmittingAddVehicles,
     branchMap,
+    jobOwnerBranchCode,
+    getVehicleOwnerBranchCode,
     originBranchForAdd,
     destBranchForAdd,
     originAvailableCount,

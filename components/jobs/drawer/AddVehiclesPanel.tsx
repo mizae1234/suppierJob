@@ -5,6 +5,7 @@ import { ArrowRight, Check, Loader2, Lock, Plus, Search, Truck, X } from 'lucide
 import { Job } from '@/types';
 import { ThemeColors } from '@/hooks/useTheme';
 import { getWashServiceDisplay } from '@/lib/car-wash-rates';
+import { normalizeBranchCode } from '@/lib/job-owner-branch';
 import { UseAddVehiclesReturn } from './useAddVehicles';
 
 interface AddVehiclesPanelProps {
@@ -25,6 +26,8 @@ export function AddVehiclesPanel({ job, theme, addVehicles }: AddVehiclesPanelPr
     setShowAllBranchesForAdd,
     isSubmittingAddVehicles,
     branchMap,
+    jobOwnerBranchCode,
+    getVehicleOwnerBranchCode,
     originBranchForAdd,
     destBranchForAdd,
     originAvailableCount,
@@ -62,6 +65,11 @@ export function AddVehiclesPanel({ job, theme, addVehicles }: AddVehiclesPanelPr
                   </span>
                   <ArrowRight className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
                   <span>{destBranchForAdd?.code || job.destBranchName || 'ปลายทาง'}</span>
+                </span>
+              )}
+              {jobOwnerBranchCode && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200/80 text-[10px] font-bold text-indigo-800">
+                  PO สาขาเจ้าของรถ: {jobOwnerBranchCode}
                 </span>
               )}
             </div>
@@ -191,12 +199,27 @@ export function AddVehiclesPanel({ job, theme, addVehicles }: AddVehiclesPanelPr
             selectableVehiclesForAdd.slice(0, 60).map((v) => {
               const isSelected = selectedAddVins.includes(v.vin);
               const vBranch = branchMap.get(v.currentBranchId);
+              const vOwnerCode = getVehicleOwnerBranchCode(v);
+              const vParkedCode = normalizeBranchCode(vBranch?.code || v.currentBranchCode);
+              const hasDistinctOwner = Boolean(vOwnerCode && vParkedCode && vOwnerCode !== vParkedCode);
+              const isIncompatibleOwner = Boolean(
+                !isSelected && jobOwnerBranchCode && vOwnerCode && vOwnerCode !== jobOwnerBranchCode
+              );
               return (
                 <div
                   key={v.vin}
                   onClick={() => handleToggleAddVin(v.vin)}
-                  className={`px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors select-none ${
-                    isSelected ? 'bg-emerald-50/70' : 'hover:bg-gray-50/80'
+                  title={
+                    isIncompatibleOwner && vOwnerCode && jobOwnerBranchCode
+                      ? `รถคันนี้เป็นของสาขา ${vOwnerCode} — เพิ่มเข้าใบงานของสาขา ${jobOwnerBranchCode} ไม่ได้`
+                      : undefined
+                  }
+                  className={`px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors select-none ${
+                    isSelected
+                      ? 'bg-emerald-50/70 cursor-pointer'
+                      : isIncompatibleOwner
+                        ? 'bg-gray-50/80 opacity-55 cursor-not-allowed'
+                        : 'hover:bg-gray-50/80 cursor-pointer'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -204,10 +227,13 @@ export function AddVehiclesPanel({ job, theme, addVehicles }: AddVehiclesPanelPr
                       className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-all ${
                         isSelected
                           ? 'bg-[#0f5238] border-[#0f5238] text-white shadow-2xs'
-                          : 'border-gray-300 bg-white'
+                          : isIncompatibleOwner
+                            ? 'border-gray-300 bg-gray-100 text-gray-400'
+                            : 'border-gray-300 bg-white'
                       }`}
                     >
                       {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                      {!isSelected && isIncompatibleOwner && <Lock className="w-2.5 h-2.5" />}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -225,15 +251,28 @@ export function AddVehiclesPanel({ job, theme, addVehicles }: AddVehiclesPanelPr
                             {vBranch.code}
                           </span>
                         )}
+                        {hasDistinctOwner && vOwnerCode && (
+                          <span
+                            className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/70 font-bold text-[9px]"
+                            title={`สาขาเจ้าของรถต้นสังกัด: ${vOwnerCode}`}
+                          >
+                            เจ้าของ: {vOwnerCode}
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-gray-500 truncate mt-0.5">
                         {v.model} {v.color ? `· ${v.color}` : ''}
+                        {isIncompatibleOwner && vOwnerCode ? ` · ต่างสาขาเจ้าของรถ (${vOwnerCode})` : ''}
                       </p>
                     </div>
                   </div>
                   <span
                     className={`font-mono text-xs font-bold shrink-0 px-2 py-0.5 rounded-lg ${
-                      isSelected ? 'bg-emerald-600 text-white' : 'text-emerald-800 bg-emerald-50/80'
+                      isSelected
+                        ? 'bg-emerald-600 text-white'
+                        : isIncompatibleOwner
+                          ? 'text-gray-400 bg-gray-100'
+                          : 'text-emerald-800 bg-emerald-50/80'
                     }`}
                   >
                     +฿{lockedUnitPriceForAdd.toLocaleString()}

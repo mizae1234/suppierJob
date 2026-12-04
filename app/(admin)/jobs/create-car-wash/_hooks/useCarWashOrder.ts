@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/Toast';
 import { CompanyCode, Job, Vehicle } from '@/types';
 import type { SoldVehicleInput } from '@/components/jobs';
 import { getSupplierVendorCode } from '@/lib/job-utils';
+import { normalizeBranchCode, resolveEffectiveOwnerBranchCode } from '@/lib/job-owner-branch';
 import {
   getSupplierWashConfig,
   calculateWashOrderFinancials,
@@ -25,6 +26,7 @@ import {
 import {
   createWashItemFromVehicle,
   generateCustomServiceVin,
+  getBranchShortLabel,
   getDefaultWashService,
   getWashReasonItem,
   mapSupplierServices,
@@ -154,13 +156,47 @@ export function useCarWashOrder() {
   }
 
   const selectedBranch = branches.find(b => b.id === selectedBranchId);
-  const hasVendorCode = Boolean(
+
+  // สาขาเจ้าของรถต้นสังกัดที่ล็อกไว้จากรถคันแรกที่เลือก (1 ใบงาน = 1 PO ใน D365)
+  const lockedOwnerBranchCode = useMemo(() => {
+    if (selectedItems.length === 0) return null;
+    const first = selectedItems[0];
+    return resolveEffectiveOwnerBranchCode({
+      d365SiteId: first.d365SiteId,
+      ownerBranchCode: first.ownerBranchCode,
+      fallbackBranchCode: selectedBranch?.code,
+    });
+  }, [selectedItems, selectedBranch?.code]);
+
+  // สาขาที่จะถูกใช้เปิด PO จริงใน D365 (ถ้าเลือกรถแล้ว ใช้สาขาเจ้าของรถ ไม่งั้น fallback เป็นสาขาที่สั่งงาน)
+  const poOwnerBranch = useMemo(() => {
+    if (lockedOwnerBranchCode) {
+      const matched = branches.find(b => normalizeBranchCode(b.code) === lockedOwnerBranchCode);
+      if (matched) return matched;
+    }
+    return selectedBranch;
+  }, [lockedOwnerBranchCode, branches, selectedBranch]);
+
+  const getOwnerBranchLabel = (code: string) => {
+    const matched = branches.find(b => normalizeBranchCode(b.code) === code);
+    return getBranchShortLabel(matched?.code || code, matched?.name);
+  };
+
+  const hasOrderingBranchVendorCode = Boolean(
     selectedSupplier &&
       (selectedBranch
         ? getSupplierVendorCode(selectedSupplier, selectedBranch)
         : selectedSupplier.vendorCodes && selectedSupplier.vendorCodes.length > 0)
   );
-  const isLockedBySupplier = !selectedSupplier || !hasVendorCode;
+  const hasPoVendorCode = Boolean(
+    selectedSupplier &&
+      (poOwnerBranch
+        ? getSupplierVendorCode(selectedSupplier, poOwnerBranch)
+        : hasOrderingBranchVendorCode)
+  );
+  // ล็อก Step 2-3 เฉพาะตอนยังไม่ได้เลือก Supplier หรือไม่มี Vendor Code ของสาขาที่สั่งงาน (ตอนยังไม่ได้เลือกรถ)
+  // เพื่อไม่ให้หน้าเลือกรถถูกล็อกเองเมื่อกดเลือกรถต่างสาขาเจ้าของ (ผู้ใช้ยังคลิกเอาออกหรือเปลี่ยน Supplier ได้)
+  const isLockedBySupplier = !selectedSupplier || (selectedItems.length === 0 && !hasOrderingBranchVendorCode);
 
   // Financial calculation (Subtotal, VAT, Grand Total)
   const orderFinancials = useMemo(() => {
@@ -260,7 +296,27 @@ export function useCarWashOrder() {
       showToast(`รถคันนี้มีงานค้างอยู่ (ใบงาน ${vehicle.activeJob.jobNumber}) — สั่งงานซ้ำได้เมื่องานเดิมเสร็จสิ้น`, 'warning');
       return;
     } else {
-      const newItem = createWashItemFromVehicle(vehicle, categoryServices, supplierServices, carCategory);
+      const clickedOwnerCode = resolveEffectiveOwnerBranchCode({
+        d365SiteId: vehicle.d365SiteId,
+        ownerBranchCode: vehicle.ownerBranchCode,
+        currentBranchCode: vehicle.currentBranchCode,
+        fallbackBranchCode: selectedBranch?.code,
+      });
+      if (lockedOwnerBranchCode && clickedOwnerCode && clickedOwnerCode !== lockedOwnerBranchCode) {
+        showToast(
+          `เลือกได้เฉพาะรถที่มีสาขาเจ้าของรถเดียวกัน (${getOwnerBranchLabel(lockedOwnerBranchCode)}) เพื่อเปิด PO ใน D365 (คันนี้เป็นรถของ ${getOwnerBranchLabel(clickedOwnerCode)})`,
+          'warning'
+        );
+        return;
+      }
+
+      const newItem = createWashItemFromVehicle(
+        vehicle,
+        categoryServices,
+        supplierServices,
+        carCategory,
+        selectedBranch?.code
+      );
       setSelectedItems(prev => [...prev, newItem]);
     }
   };
@@ -286,6 +342,15 @@ export function useCarWashOrder() {
       return;
     }
 
+    const customOwnerCode = normalizeBranchCode(selectedBranch?.code);
+    if (lockedOwnerBranchCode && customOwnerCode && customOwnerCode !== lockedOwnerBranchCode) {
+      showToast(
+        `ไม่สามารถเพิ่มรถ Service ของสาขา ${getOwnerBranchLabel(customOwnerCode)} รวมกับรถของสาขา ${getOwnerBranchLabel(lockedOwnerBranchCode)} ในใบงานเดียวกันได้ กรุณาแยกใบงานตามสาขาเจ้าของรถ`,
+        'warning'
+      );
+      return;
+    }
+
     const defaultSvc = getDefaultWashService(categoryServices, supplierServices, carCategory, 'CUSTOM_SERVICE');
 
     const newItem: SelectedWashItem = {
@@ -304,6 +369,7 @@ export function useCarWashOrder() {
       isCustomServiceVehicle: true,
       roNumber: data.roNumber,
       siNumber: data.siNumber?.trim() || undefined,
+      ownerBranchCode: customOwnerCode || undefined,
     };
 
     setSelectedItems(prev => [newItem, ...prev]);
@@ -329,6 +395,20 @@ export function useCarWashOrder() {
       return;
     }
 
+    const soldOwnerCode = resolveEffectiveOwnerBranchCode({
+      d365SiteId: data.d365SiteId || existing?.d365SiteId,
+      ownerBranchCode: existing?.ownerBranchCode,
+      currentBranchCode: existing?.currentBranchCode,
+      fallbackBranchCode: selectedBranch?.code,
+    });
+    if (lockedOwnerBranchCode && soldOwnerCode && soldOwnerCode !== lockedOwnerBranchCode) {
+      showToast(
+        `เลือกได้เฉพาะรถที่มีสาขาเจ้าของรถเดียวกัน (${getOwnerBranchLabel(lockedOwnerBranchCode)}) เพื่อเปิด PO ใน D365 (คันนี้เป็นรถของ ${getOwnerBranchLabel(soldOwnerCode)})`,
+        'warning'
+      );
+      return;
+    }
+
     const defaultSvc = getDefaultWashService(categoryServices, supplierServices, carCategory, 'STOCK');
 
     const newItem: SelectedWashItem = {
@@ -349,6 +429,7 @@ export function useCarWashOrder() {
       d365SiteId: data.d365SiteId || existing?.d365SiteId || undefined,
       d365WarehouseId: data.d365WarehouseId || existing?.d365WarehouseId || undefined,
       d365ItemId: data.d365ItemId || existing?.d365ItemId || undefined,
+      ownerBranchCode: soldOwnerCode || undefined,
     };
 
     setSelectedItems(prev => [newItem, ...prev]);
@@ -429,8 +510,9 @@ export function useCarWashOrder() {
       showToast('กรุณาเลือก Supplier ผู้ให้บริการ', 'warning');
       return;
     }
-    if (!hasVendorCode) {
-      showToast('ไม่สามารถสั่งงานได้ — ต้องเลือก Supplier ที่มีรหัส Vendor D365 ของสาขานี้เท่านั้น', 'error');
+    if (!hasPoVendorCode) {
+      const poLabel = poOwnerBranch ? `${poOwnerBranch.code} (${poOwnerBranch.name})` : 'สาขาเจ้าของรถนี้';
+      showToast(`ไม่สามารถสั่งงานได้ — Supplier ที่เลือกยังไม่มีรหัส Vendor D365 ของสาขาเจ้าของรถ ${poLabel}`, 'error');
       return;
     }
     if (selectedItems.length === 0) {
@@ -502,6 +584,8 @@ export function useCarWashOrder() {
     // Branch & Supplier
     selectedBranchId,
     selectedBranch,
+    lockedOwnerBranchCode,
+    poOwnerBranch,
     washSuppliers,
     selectedSupplierId,
     selectedSupplier,

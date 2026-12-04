@@ -29,6 +29,8 @@ export default function CreateCarWashPage() {
   const picker = useVehiclePicker({
     vehicles: order.vehicles,
     selectedBranchId: order.selectedBranchId,
+    selectedBranchCode: order.selectedBranch?.code,
+    lockedOwnerBranchCode: order.lockedOwnerBranchCode,
     carCategory: order.carCategory,
     selectedItems: order.selectedItems,
     setSelectedItems: order.setSelectedItems,
@@ -85,11 +87,11 @@ export default function CreateCarWashPage() {
             stepNumber={1}
             title="เลือก Supplier คู่ค้า"
             themeColor={theme.primary}
-            currentBranchId={order.selectedBranch?.id}
-            currentBranchCode={order.selectedBranch?.code}
-            currentBranchName={order.selectedBranch?.name}
+            currentBranchId={order.poOwnerBranch?.id}
+            currentBranchCode={order.poOwnerBranch?.code}
+            currentBranchName={order.poOwnerBranch?.name}
           />
-          <D365VendorWarning supplier={order.selectedSupplier} branch={order.selectedBranch} />
+          <D365VendorWarning supplier={order.selectedSupplier} branch={order.poOwnerBranch} />
 
           {/* Step 2: Choose Car Category (รถใหม่ vs รถที่มา Service) */}
           <CarCategorySelector
@@ -113,6 +115,8 @@ export default function CreateCarWashPage() {
           <VehiclePickerCard
             carCategory={order.carCategory}
             selectedBranchId={order.selectedBranchId}
+            selectedBranchCode={order.selectedBranch?.code}
+            lockedOwnerBranchCode={order.lockedOwnerBranchCode}
             currentRole={order.currentRole}
             isLocked={order.isLockedBySupplier}
             themePrimary={theme.primary}

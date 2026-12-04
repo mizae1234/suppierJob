@@ -26,6 +26,11 @@ import { createJobSchema, parseBody } from '@/lib/validation';
 import { appendSiToText, formatSiTag, normalizeSiNumber } from '@/lib/sales-invoice-ref';
 import { isD365Configured } from '@/lib/d365/client';
 import { lookupD365SalesInvoiceBySerial } from '@/lib/d365/sales-invoice';
+import {
+  buildMixedOwnerBranchError,
+  normalizeBranchCode,
+  validateSameOwnerBranch,
+} from '@/lib/job-owner-branch';
 
 /** เพดานจำนวนงานเมื่อไม่ส่ง page (กันหน่วยความจำ/response ใหญ่เกิน) */
 const MAX_UNPAGED_JOBS = 5000;
@@ -232,38 +237,113 @@ export async function POST(request: NextRequest) {
       ? body.items.map((it) => it.vin)
       : (body.vins && body.vins.length > 0 ? body.vins : (body.vin ? [body.vin] : []));
 
-    // สำหรับงานรถสไลด์ (VEHICLE_SLIDE): สาขาที่รับผิดชอบค่าใช้จ่ายและใช้ยิงเปิด PO ใน D365 คือ "สาขาที่เป็นเจ้าของรถต้นสังกัด" (d365SiteId) เสมอ
-    if (body.jobType === 'VEHICLE_SLIDE') {
-      const slideVehicles = requestedVins.length > 0
-        ? await prisma.vehicle.findMany({
-            where: { vin: { in: requestedVins } },
-            select: { vin: true, d365SiteId: true, d365WarehouseId: true, currentBranchId: true, companyId: true },
-          })
-        : [];
-
-      // ตรวจสอบว่ารถทุกคันในใบงานสไลด์เดียวกันต้องมีสาขาเจ้าของรถต้นสังกัดเดียวกัน (เพราะ 1 ใบงาน = 1 PO ใน D365)
-      if (slideVehicles.length > 1) {
-        const ownerKeys = new Set(
-          slideVehicles
-            .map((v) => v.d365SiteId?.trim().toUpperCase() || v.currentBranchId)
-            .filter(Boolean)
-        );
-        if (ownerKeys.size > 1) {
-          return NextResponse.json(
-            { error: 'ไม่สามารถสั่งสไลด์รถที่มีสาขาเจ้าของรถต่างกันในใบงานเดียวกันได้ กรุณาแยกใบงานตามสาขาเจ้าของรถ' },
-            { status: 400 }
-          );
+    // ─── รวบรวมเลขที่ใบขาย (SI) และข้อมูล D365 ที่แนบมากับแต่ละ VIN (ใช้ยืนยันกรณีรถถูกตัดสต็อก/ขายออกใน D365 แล้ว) ───
+    const siByVin = new Map<string, string>();
+    const soldD365MetaByVin = new Map<
+      string,
+      { d365SiteId?: string; d365WarehouseId?: string; d365ItemId?: string }
+    >();
+    if (body.jobType === 'CAR_WASH') {
+      for (const it of body.items) {
+        const vinKey = it.vin.trim().toUpperCase();
+        const si = normalizeSiNumber(it.siNumber);
+        if (si) siByVin.set(vinKey, si);
+        if (it.d365SiteId || it.d365WarehouseId || it.d365ItemId) {
+          soldD365MetaByVin.set(vinKey, {
+            d365SiteId: it.d365SiteId?.trim().toUpperCase() || undefined,
+            d365WarehouseId: it.d365WarehouseId?.trim() || undefined,
+            d365ItemId: it.d365ItemId?.trim() || undefined,
+          });
         }
       }
+    } else if (body.jobType === 'VEHICLE_SLIDE') {
+      const jobLevelSi = normalizeSiNumber(body.siNumber);
+      if (jobLevelSi) {
+        for (const v of requestedVins) {
+          siByVin.set(v.trim().toUpperCase(), jobLevelSi);
+        }
+      }
+      for (const sold of body.soldVehicleItems || []) {
+        const vinKey = sold.vin.trim().toUpperCase();
+        const si = normalizeSiNumber(sold.siNumber);
+        if (si) siByVin.set(vinKey, si);
+        if (sold.d365SiteId || sold.d365WarehouseId || sold.d365ItemId) {
+          soldD365MetaByVin.set(vinKey, {
+            d365SiteId: sold.d365SiteId?.trim().toUpperCase() || undefined,
+            d365WarehouseId: sold.d365WarehouseId?.trim() || undefined,
+            d365ItemId: sold.d365ItemId?.trim() || undefined,
+          });
+        }
+      }
+    }
 
-      const firstVehicle = slideVehicles[0];
-      const ownerSiteCode = firstVehicle?.d365SiteId?.trim().toUpperCase();
-      let ownerBranch = ownerSiteCode
-        ? await prisma.branch.findFirst({
-            where: { code: ownerSiteCode },
+    // ดึงข้อมูลรถที่มีอยู่เดิมใน DB + สาขาที่สั่งงาน เพื่อตรวจสอบ "สาขาเจ้าของรถต้นสังกัด" (1 ใบงาน = 1 PO ใน D365)
+    const [existingVehicles, orderingBranch] = await Promise.all([
+      requestedVins.length > 0
+        ? prisma.vehicle.findMany({
+            where: { vin: { in: requestedVins } },
+            select: {
+              vin: true,
+              d365SiteId: true,
+              d365WarehouseId: true,
+              currentBranchId: true,
+              companyId: true,
+              currentBranch: { select: { code: true } },
+            },
+          })
+        : Promise.resolve([]),
+      branchId
+        ? prisma.branch.findUnique({
+            where: { id: branchId },
             select: { id: true, code: true, companyId: true },
           })
-        : null;
+        : Promise.resolve(null),
+    ]);
+    const existingVehicleByVin = new Map(
+      existingVehicles.map((v) => [v.vin.trim().toUpperCase(), v])
+    );
+
+    const buildOwnerBranchEntries = () =>
+      requestedVins.map((vin) => {
+        const key = vin.trim().toUpperCase();
+        const dbVehicle = existingVehicleByVin.get(key);
+        const soldMeta = soldD365MetaByVin.get(key);
+        return {
+          vin,
+          d365SiteId: dbVehicle?.d365SiteId || soldMeta?.d365SiteId || null,
+          currentBranchCode: dbVehicle?.currentBranch?.code || null,
+          fallbackBranchCode: orderingBranch?.code || null,
+        };
+      });
+
+    // ─── Guard: ห้ามรวมรถต่างสาขาเจ้าของรถ (d365SiteId / Legal Entity) ไว้ในใบงานเดียวกัน ทั้งงานล้างรถและงานรถสไลด์ ───
+    const initialOwnerCheck = validateSameOwnerBranch(buildOwnerBranchEntries());
+    if (!initialOwnerCheck.valid) {
+      return NextResponse.json(
+        { error: buildMixedOwnerBranchError(body.jobType, initialOwnerCheck.ownerBranchCodes) },
+        { status: 400 }
+      );
+    }
+
+    let poOwnerBranch: { id: string; code: string; companyId: string } | null = null;
+    if (initialOwnerCheck.ownerBranchCode) {
+      if (
+        orderingBranch &&
+        normalizeBranchCode(orderingBranch.code) === initialOwnerCheck.ownerBranchCode
+      ) {
+        poOwnerBranch = orderingBranch;
+      } else {
+        poOwnerBranch = await prisma.branch.findFirst({
+          where: { code: initialOwnerCheck.ownerBranchCode },
+          select: { id: true, code: true, companyId: true },
+        });
+      }
+    }
+
+    // สำหรับงานรถสไลด์ (VEHICLE_SLIDE): สาขาที่รับผิดชอบค่าใช้จ่ายและใช้ยิงเปิด PO ใน D365 คือ "สาขาที่เป็นเจ้าของรถต้นสังกัด" (d365SiteId) เสมอ
+    if (body.jobType === 'VEHICLE_SLIDE') {
+      const firstVehicle = existingVehicles[0];
+      let ownerBranch = poOwnerBranch;
 
       if (!ownerBranch) {
         const fallbackBranchId =
@@ -285,6 +365,7 @@ export async function POST(request: NextRequest) {
       if (ownerBranch) {
         branchId = ownerBranch.id;
         companyId = ownerBranch.companyId;
+        poOwnerBranch = ownerBranch;
       }
     }
 
@@ -339,7 +420,7 @@ export async function POST(request: NextRequest) {
     }
 
     // ─── Guard: ต้องใช้ Supplier ที่มีรหัส Vendor D365 ของสาขาที่รับผิดชอบเปิด PO (สาขาเจ้าของรถ) แล้วเท่านั้น ───
-    const targetBranchId = branchId;
+    const targetBranchId = poOwnerBranch?.id || branchId;
     const branchVendor = await prisma.supplierVendorCode.findUnique({
       where: {
         supplierId_branchId: {
@@ -350,8 +431,9 @@ export async function POST(request: NextRequest) {
       select: { vendorCode: true },
     });
     if (!branchVendor || !branchVendor.vendorCode?.trim()) {
+      const ownerSuffix = poOwnerBranch?.code ? ` (${poOwnerBranch.code})` : '';
       return NextResponse.json(
-        { error: 'ไม่สามารถสั่งงานได้ เนื่องจาก Supplier ที่เลือกยังไม่มีรหัส Vendor D365 สำหรับสาขาเจ้าของรถนี้' },
+        { error: `ไม่สามารถสั่งงานได้ เนื่องจาก Supplier ที่เลือกยังไม่มีรหัส Vendor D365 สำหรับสาขาเจ้าของรถ${ownerSuffix}` },
         { status: 400 }
       );
     }
@@ -374,46 +456,6 @@ export async function POST(request: NextRequest) {
     const busy = await getActiveJobsByVin(requestedVins);
     if (busy.size > 0) {
       return NextResponse.json(await buildBusyConflictBody(busy, prisma), { status: 409 });
-    }
-
-    // ─── รวบรวมเลขที่ใบขาย (SI) และข้อมูล D365 ที่แนบมากับแต่ละ VIN (ใช้ยืนยันกรณีรถถูกตัดสต็อก/ขายออกใน D365 แล้ว) ───
-    const siByVin = new Map<string, string>();
-    const soldD365MetaByVin = new Map<
-      string,
-      { d365SiteId?: string; d365WarehouseId?: string; d365ItemId?: string }
-    >();
-    if (body.jobType === 'CAR_WASH') {
-      for (const it of body.items) {
-        const vinKey = it.vin.trim().toUpperCase();
-        const si = normalizeSiNumber(it.siNumber);
-        if (si) siByVin.set(vinKey, si);
-        if (it.d365SiteId || it.d365WarehouseId || it.d365ItemId) {
-          soldD365MetaByVin.set(vinKey, {
-            d365SiteId: it.d365SiteId?.trim().toUpperCase() || undefined,
-            d365WarehouseId: it.d365WarehouseId?.trim() || undefined,
-            d365ItemId: it.d365ItemId?.trim() || undefined,
-          });
-        }
-      }
-    } else if (body.jobType === 'VEHICLE_SLIDE') {
-      const jobLevelSi = normalizeSiNumber(body.siNumber);
-      if (jobLevelSi) {
-        for (const v of requestedVins) {
-          siByVin.set(v.trim().toUpperCase(), jobLevelSi);
-        }
-      }
-      for (const sold of body.soldVehicleItems || []) {
-        const vinKey = sold.vin.trim().toUpperCase();
-        const si = normalizeSiNumber(sold.siNumber);
-        if (si) siByVin.set(vinKey, si);
-        if (sold.d365SiteId || sold.d365WarehouseId || sold.d365ItemId) {
-          soldD365MetaByVin.set(vinKey, {
-            d365SiteId: sold.d365SiteId?.trim().toUpperCase() || undefined,
-            d365WarehouseId: sold.d365WarehouseId?.trim() || undefined,
-            d365ItemId: sold.d365ItemId?.trim() || undefined,
-          });
-        }
-      }
     }
 
     // ─── Guard: รถที่ไม่อยู่ในสต็อก D365 แล้ว สั่งสไลด์ / ล้างรถใหม่ได้เฉพาะเมื่อระบุเลขที่ใบขาย (SI) (ล้างรถ Service ยังได้ปกติ) ───
@@ -487,6 +529,48 @@ export async function POST(request: NextRequest) {
             `[POST /api/jobs] D365 getInvoiceBySerial unavailable for ${vinKey}, allowing emergency fallback:`,
             d365Err
           );
+        }
+      }
+
+      // ตรวจซ้ำหลัง D365 ยืนยันบริษัทเจ้าของใบขาย (SI) แล้ว เผื่อบริษัทจริงใน D365 ต่างจากคันอื่นในใบงานเดียวกัน
+      const postSiOwnerCheck = validateSameOwnerBranch(buildOwnerBranchEntries());
+      if (!postSiOwnerCheck.valid) {
+        return NextResponse.json(
+          { error: buildMixedOwnerBranchError(body.jobType, postSiOwnerCheck.ownerBranchCodes) },
+          { status: 400 }
+        );
+      }
+      if (
+        postSiOwnerCheck.ownerBranchCode &&
+        postSiOwnerCheck.ownerBranchCode !== normalizeBranchCode(poOwnerBranch?.code)
+      ) {
+        const verifiedOwnerBranch = await prisma.branch.findFirst({
+          where: { code: postSiOwnerCheck.ownerBranchCode },
+          select: { id: true, code: true, companyId: true },
+        });
+        if (verifiedOwnerBranch) {
+          const verifiedVendor = await prisma.supplierVendorCode.findUnique({
+            where: {
+              supplierId_branchId: {
+                supplierId,
+                branchId: verifiedOwnerBranch.id,
+              },
+            },
+            select: { vendorCode: true },
+          });
+          if (!verifiedVendor || !verifiedVendor.vendorCode?.trim()) {
+            return NextResponse.json(
+              {
+                error: `ไม่สามารถสั่งงานได้ เนื่องจาก Supplier ที่เลือกยังไม่มีรหัส Vendor D365 สำหรับสาขาเจ้าของรถ (${verifiedOwnerBranch.code})`,
+              },
+              { status: 400 }
+            );
+          }
+          poOwnerBranch = verifiedOwnerBranch;
+          if (body.jobType === 'VEHICLE_SLIDE') {
+            branchId = verifiedOwnerBranch.id;
+            companyId = verifiedOwnerBranch.companyId;
+          }
         }
       }
     }

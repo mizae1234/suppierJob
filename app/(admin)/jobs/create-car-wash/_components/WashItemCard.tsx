@@ -3,7 +3,7 @@
 import React from 'react';
 import { Check, CheckCheck, ChevronDown, Trash2 } from 'lucide-react';
 import { CarCategory, SelectedWashItem, SupplierServiceOption } from '../_types';
-import { CAR_WASH_REASONS, getWashReasonItem } from '../_utils';
+import { CAR_WASH_REASONS, getBranchShortLabel, getWashReasonItem } from '../_utils';
 
 interface WashItemCardProps {
   item: SelectedWashItem;
@@ -115,6 +115,14 @@ export function WashItemCard({
             {item.isSoldVehicle && (
               <span className="px-2 py-0.5 rounded-md bg-purple-50 border border-purple-200 text-purple-800 font-bold text-[10px] shadow-2xs">
                 รถขายแล้ว
+              </span>
+            )}
+            {item.ownerBranchCode && (
+              <span
+                className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold text-[10px] shadow-2xs"
+                title={`สาขาเจ้าของรถต้นสังกัดที่จะใช้เปิด PO ใน D365: ${item.ownerBranchCode}`}
+              >
+                PO: {getBranchShortLabel(item.ownerBranchCode)}
               </span>
             )}
             {item.siNumber && (

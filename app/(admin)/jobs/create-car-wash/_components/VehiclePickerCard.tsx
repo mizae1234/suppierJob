@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import TagSearch from '@/components/ui/TagSearch';
+import { normalizeBranchCode, resolveEffectiveOwnerBranchCode } from '@/lib/job-owner-branch';
 import { UserRole, Vehicle } from '@/types';
 import { CarCategory, CustomServiceVehicleInput } from '../_types';
 import { getBranchShortLabel } from '../_utils';
@@ -39,6 +40,8 @@ interface BusyVehicleCancelState {
 interface VehiclePickerCardProps {
   carCategory: CarCategory;
   selectedBranchId: string;
+  selectedBranchCode?: string;
+  lockedOwnerBranchCode: string | null;
   currentRole: UserRole;
   isLocked: boolean;
   themePrimary: string;
@@ -53,6 +56,8 @@ interface VehiclePickerCardProps {
 export function VehiclePickerCard({
   carCategory,
   selectedBranchId,
+  selectedBranchCode,
+  lockedOwnerBranchCode,
   currentRole,
   isLocked,
   themePrimary,
@@ -75,6 +80,20 @@ export function VehiclePickerCard({
     onOpenAddServiceModal,
     onOpenAddSoldModal,
   } = picker;
+
+  const normalizedSelectedBranchCode = normalizeBranchCode(selectedBranchCode);
+  const hasIncompatibleOwnerInList = Boolean(
+    lockedOwnerBranchCode &&
+      filteredVehicles.some(v => {
+        const ownerCode = resolveEffectiveOwnerBranchCode({
+          d365SiteId: v.d365SiteId,
+          ownerBranchCode: v.ownerBranchCode,
+          currentBranchCode: v.currentBranchCode,
+          fallbackBranchCode: selectedBranchCode,
+        });
+        return Boolean(ownerCode && ownerCode !== lockedOwnerBranchCode);
+      })
+  );
 
   return (
     <div
@@ -154,6 +173,21 @@ export function VehiclePickerCard({
           </div>
         )}
       </div>
+
+      {/* Owner-Branch PO Lock Notice */}
+      {lockedOwnerBranchCode &&
+        (hasIncompatibleOwnerInList ||
+          (normalizedSelectedBranchCode && lockedOwnerBranchCode !== normalizedSelectedBranchCode)) && (
+          <div className="px-2.5 py-1.5 rounded-xl bg-indigo-50/80 border border-indigo-200/80 text-[11px] text-indigo-900 flex items-center justify-between gap-2">
+            <span className="font-medium leading-snug">
+              สาขาเจ้าของรถที่จะเปิด PO:{' '}
+              <strong className="font-bold">{getBranchShortLabel(lockedOwnerBranchCode)}</strong>
+            </span>
+            <span className="text-[10px] font-semibold text-indigo-700 bg-white/80 px-1.5 py-0.5 rounded-md border border-indigo-200/70 shrink-0">
+              1 ใบงาน = 1 PO
+            </span>
+          </div>
+        )}
 
       {/* Select All Bar */}
       {filteredVehicles.length > 0 && (
@@ -261,6 +295,19 @@ export function VehiclePickerCard({
             const isWash = busyJob?.jobType === 'CAR_WASH';
             const isCustomerCar = v.vehicleType === 'CUSTOMER_SERVICE';
             const isOtherBranch = v.currentBranchId && v.currentBranchId !== selectedBranchId;
+            const ownerCode = resolveEffectiveOwnerBranchCode({
+              d365SiteId: v.d365SiteId,
+              ownerBranchCode: v.ownerBranchCode,
+              currentBranchCode: v.currentBranchCode,
+              fallbackBranchCode: selectedBranchCode,
+            });
+            const parkedBranchCode = normalizeBranchCode(v.currentBranchCode) || normalizedSelectedBranchCode;
+            const hasDistinctOwnerBranch = Boolean(
+              ownerCode && parkedBranchCode && ownerCode !== parkedBranchCode
+            );
+            const isIncompatibleOwner = Boolean(
+              !isSelected && !busyJob && lockedOwnerBranchCode && ownerCode && ownerCode !== lockedOwnerBranchCode
+            );
 
             return (
               <div
@@ -269,6 +316,8 @@ export function VehiclePickerCard({
                 title={
                   busyJob
                     ? `รถคันนี้มีงานค้างอยู่: ${busyJob.jobNumber} (${isWash ? 'งานล้างรถ' : 'งานรถสไลด์'})`
+                    : isIncompatibleOwner && ownerCode && lockedOwnerBranchCode
+                    ? `รถคันนี้เป็นของสาขา ${getBranchShortLabel(ownerCode)} — เลือกรวมกับสาขา ${getBranchShortLabel(lockedOwnerBranchCode)} ในใบงานเดียวกันไม่ได้`
                     : undefined
                 }
                 className={`p-3 rounded-xl border transition-all flex items-start gap-3 select-none ${
@@ -276,6 +325,8 @@ export function VehiclePickerCard({
                     ? 'border-emerald-600 bg-emerald-50/70 shadow-xs ring-1 ring-emerald-500/20 cursor-pointer'
                     : busyJob
                     ? 'border-gray-200/80 bg-gray-50/90 hover:bg-gray-100/60 cursor-not-allowed'
+                    : isIncompatibleOwner
+                    ? 'border-gray-200/80 bg-gray-50/70 opacity-60 hover:opacity-80 cursor-not-allowed'
                     : 'border-gray-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/20 hover:shadow-2xs cursor-pointer'
                 }`}
               >
@@ -287,6 +338,10 @@ export function VehiclePickerCard({
                     </div>
                   ) : busyJob ? (
                     <div className="w-5 h-5 rounded-lg bg-amber-100/90 text-amber-700 border border-amber-300/70 flex items-center justify-center shadow-2xs">
+                      <Lock className="w-3 h-3" />
+                    </div>
+                  ) : isIncompatibleOwner ? (
+                    <div className="w-5 h-5 rounded-lg bg-gray-100 text-gray-400 border border-gray-300/80 flex items-center justify-center">
                       <Lock className="w-3 h-3" />
                     </div>
                   ) : (
@@ -308,23 +363,33 @@ export function VehiclePickerCard({
                       </span>
                     )}
 
-                    {/* Source badge */}
-                    {isCustomerCar ? (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-bold shrink-0 whitespace-nowrap">
-                        รถลูกค้า
-                      </span>
-                    ) : isOtherBranch ? (
-                      <span
-                        className="text-[9px] px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 font-semibold shrink-0"
-                        title={
-                          v.currentBranchName
-                            ? `${v.currentBranchCode || ''}: ${v.currentBranchName}`
-                            : 'ต่างสาขา'
-                        }
-                      >
-                        {getBranchShortLabel(v.currentBranchCode, v.currentBranchName)}
-                      </span>
-                    ) : null}
+                    {/* Source & Owner Branch badges */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      {hasDistinctOwnerBranch && ownerCode && (
+                        <span
+                          className="text-[9px] px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/80 font-bold shrink-0 whitespace-nowrap"
+                          title={`สาขาเจ้าของรถต้นสังกัดสำหรับเปิด PO ใน D365: ${ownerCode}`}
+                        >
+                          เจ้าของ: {getBranchShortLabel(ownerCode)}
+                        </span>
+                      )}
+                      {isCustomerCar ? (
+                        <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-bold shrink-0 whitespace-nowrap">
+                          รถลูกค้า
+                        </span>
+                      ) : isOtherBranch ? (
+                        <span
+                          className="text-[9px] px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 font-semibold shrink-0"
+                          title={
+                            v.currentBranchName
+                              ? `${v.currentBranchCode || ''}: ${v.currentBranchName}`
+                              : 'ต่างสาขา'
+                          }
+                        >
+                          {getBranchShortLabel(v.currentBranchCode, v.currentBranchName)}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
 
                   {/* Secondary row: VIN (only shown if license plate exists above) */}
@@ -417,6 +482,11 @@ export function VehiclePickerCard({
                             </span>
                           ))}
                       </div>
+                    </div>
+                  ) : isIncompatibleOwner && ownerCode ? (
+                    <div className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-gray-500">
+                      <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
+                      <span>ต่างสาขาเจ้าของรถ ({getBranchShortLabel(ownerCode)}) — แยกใบงาน</span>
                     </div>
                   ) : (
                     <div className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700">

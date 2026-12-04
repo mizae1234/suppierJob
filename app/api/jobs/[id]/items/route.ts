@@ -16,6 +16,10 @@ import { calculateSlideJobCost } from '@/lib/vehicle-slide-rates';
 import { recordVehicleSlideLog, getSlideRouteLabels } from '@/lib/vehicle-slide-log';
 import { buildJobInclude, serializeJob } from '@/lib/job-serializer';
 import { addJobItemsSchema, parseBody } from '@/lib/validation';
+import {
+  buildAddMixedOwnerBranchError,
+  validateSameOwnerBranch,
+} from '@/lib/job-owner-branch';
 
 const ADD_ITEMS_TX_TIMEOUT_MS = 20_000;
 
@@ -40,7 +44,25 @@ export async function POST(
     const job = await prisma.job.findUnique({
       where: { id: jobId },
       include: {
-        carWashItems: true,
+        branch: { select: { code: true } },
+        vehicle: {
+          select: {
+            vin: true,
+            d365SiteId: true,
+            currentBranch: { select: { code: true } },
+          },
+        },
+        carWashItems: {
+          include: {
+            vehicle: {
+              select: {
+                vin: true,
+                d365SiteId: true,
+                currentBranch: { select: { code: true } },
+              },
+            },
+          },
+        },
         pickupBranch: { select: { code: true, name: true, address: true, latitude: true, longitude: true, companyId: true, zoneCode: true } },
         destBranch: { select: { code: true, name: true, address: true, latitude: true, longitude: true, companyId: true, zoneCode: true } },
         supplier: {
@@ -123,6 +145,63 @@ export async function POST(
     const busy = await getActiveJobsByVin(requestedVins);
     if (busy.size > 0) {
       return NextResponse.json(await buildBusyConflictBody(busy, prisma), { status: 409 });
+    }
+
+    // ─── Guard: ห้ามเพิ่มรถที่มีสาขาเจ้าของรถต้นสังกัดต่างจากรถเดิมในใบงาน (1 ใบงาน = 1 PO ใน D365) ───
+    const requestedVehicles = await prisma.vehicle.findMany({
+      where: { vin: { in: requestedVins } },
+      select: {
+        vin: true,
+        d365SiteId: true,
+        currentBranch: { select: { code: true } },
+      },
+    });
+    const requestedVehicleByVin = new Map(
+      requestedVehicles.map((v) => [v.vin.trim().toUpperCase(), v])
+    );
+
+    const existingOwnerEntries = job.carWashItems
+      .filter((i) => i.status !== 'CANCELLED')
+      .map((i) => ({
+        vin: i.vin,
+        d365SiteId: i.vehicle?.d365SiteId || null,
+        currentBranchCode: i.vehicle?.currentBranch?.code || null,
+        fallbackBranchCode: job.branch?.code || null,
+      }));
+    if (existingOwnerEntries.length === 0 && job.vehicle) {
+      existingOwnerEntries.push({
+        vin: job.vehicle.vin,
+        d365SiteId: job.vehicle.d365SiteId || null,
+        currentBranchCode: job.vehicle.currentBranch?.code || null,
+        fallbackBranchCode: job.branch?.code || null,
+      });
+    }
+    const existingOwnerCheck = validateSameOwnerBranch(existingOwnerEntries);
+
+    const incomingOwnerEntries = requestedVins.map((vin) => {
+      const v = requestedVehicleByVin.get(vin.trim().toUpperCase());
+      return {
+        vin,
+        d365SiteId: v?.d365SiteId || null,
+        currentBranchCode: v?.currentBranch?.code || null,
+        fallbackBranchCode: job.branch?.code || null,
+      };
+    });
+
+    const combinedOwnerCheck = validateSameOwnerBranch([
+      ...existingOwnerEntries,
+      ...incomingOwnerEntries,
+    ]);
+    if (!combinedOwnerCheck.valid) {
+      return NextResponse.json(
+        {
+          error: buildAddMixedOwnerBranchError(
+            existingOwnerCheck.ownerBranchCode,
+            combinedOwnerCheck.ownerBranchCodes
+          ),
+        },
+        { status: 400 }
+      );
     }
 
     const allowsOutOfStock = job.jobType === 'CAR_WASH' && Boolean(job.transferReason?.includes('Service'));

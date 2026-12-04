@@ -1,4 +1,5 @@
 import { getWashServiceDisplay, SupplierWashConfig } from '@/lib/car-wash-rates';
+import { resolveEffectiveOwnerBranchCode } from '@/lib/job-owner-branch';
 import { Vehicle } from '@/types';
 import {
   CarCategory,
@@ -82,9 +83,17 @@ export const createWashItemFromVehicle = (
   vehicle: Vehicle,
   categoryServices: SupplierServiceOption[],
   supplierServices: SupplierServiceOption[],
-  carCategory: CarCategory
+  carCategory: CarCategory,
+  fallbackBranchCode?: string
 ): SelectedWashItem => {
   const defaultSvc = getDefaultWashService(categoryServices, supplierServices, carCategory, 'STOCK');
+  const ownerBranchCode =
+    resolveEffectiveOwnerBranchCode({
+      d365SiteId: vehicle.d365SiteId,
+      ownerBranchCode: vehicle.ownerBranchCode,
+      currentBranchCode: vehicle.currentBranchCode,
+      fallbackBranchCode,
+    }) || undefined;
   return {
     vin: vehicle.vin,
     model: vehicle.model,
@@ -98,6 +107,8 @@ export const createWashItemFromVehicle = (
     maxPrice: defaultSvc.maxPrice,
     washReason: carCategory === 'NEW_CAR' ? 'ก่อนส่งมอบให้ลูกค้า' : 'หลังการซ่อมบำรุง',
     remarks: '',
+    d365SiteId: vehicle.d365SiteId || undefined,
+    ownerBranchCode,
   };
 };
 
