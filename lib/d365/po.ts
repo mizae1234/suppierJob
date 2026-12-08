@@ -111,6 +111,9 @@ async function findUnlinkedPoInD365(params: {
 
 export { D365_SERVICE_ITEMS, getD365ServiceItem };
 
+/** ชื่อผู้อนุมัติคงที่ (Approval) สำหรับส่งเปิด PO ไป D365 ทุกสาขา (ไม่กระทบเส้น GR) */
+export const D365_PO_FIXED_APPROVAL = 'นายภาณุเดช เอมจันทรา';
+
 /** ชื่อระบบต้นทาง (System) ที่ส่งไปใน PO แยกตามประเภทงาน */
 export const D365_SYSTEM_NAMES = {
   CAR_WASH: 'Car wash',
@@ -610,7 +613,7 @@ export async function sendJobToD365PurchaseOrder(
     Admin: '',
     Buyer: '',
     Inspector: '',
-    Approval: job.approvedBy || actorName || '',
+    Approval: D365_PO_FIXED_APPROVAL,
     InclTax: inclTax,
     Remark: headerRemark,
     Lines: poLines,
