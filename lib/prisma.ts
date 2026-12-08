@@ -75,7 +75,8 @@ function isCurrentSchemaUpToDate(client?: PrismaClient): boolean {
     branchOk &&
     warehouseOk &&
     Boolean(slidePricingModel) &&
-    Boolean(models?.D365GrLog)
+    Boolean(models?.D365GrLog) &&
+    Boolean(models?.UserBranch)
   );
 }
 
