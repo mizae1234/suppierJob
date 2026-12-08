@@ -22,18 +22,18 @@ export async function GET(request: NextRequest) {
     const where: Prisma.VehicleWhereInput = {};
 
     // Enforce Tenant Isolation
-    if (user.role === 'BRANCH') {
+    if (user.role === 'ADMIN') {
       if (scope !== 'all') {
         if (user.companyId) where.companyId = user.companyId;
         if (user.branchId) where.currentBranchId = user.branchId;
-        // ป้องกันกรณี BRANCH ไม่มีทั้ง companyId และ branchId
+        // ป้องกันกรณี ADMIN (แอดมินสาขา) ไม่มีทั้ง companyId และ branchId
         if (!user.companyId && !user.branchId) {
           where.companyId = '__none__';
         }
       }
-      // หมายเหตุ: เมื่อ scope=all ยังอนุญาตให้ BRANCH เห็นรถข้ามบริษัทในเครือเพื่อให้สั่งสไลด์ข้ามบริษัท (เช่น GI ↔ EV7) ได้
+      // หมายเหตุ: เมื่อ scope=all ยังอนุญาตให้ ADMIN (แอดมินสาขา) เห็นรถข้ามบริษัทในเครือเพื่อให้สั่งสไลด์ข้ามบริษัท (เช่น GI ↔ EV7) ได้
       // แต่จะตัดฟิลด์ภายในและรายละเอียดงานค้างของรถต่างบริษัทออกก่อนส่งกลับ (ดูด้านล่าง)
-    } else if (user.role === 'ADMIN') {
+    } else if (user.role === 'GM') {
       if (user.companyId) {
         where.companyId = user.companyId;
       } else if (companyId) {
@@ -120,13 +120,13 @@ export async function GET(request: NextRequest) {
           ? undefined
           : rawActiveJobRef;
       const isCrossCompanyBranchView =
-        user.role === 'BRANCH' && (!user.companyId || v.companyId !== user.companyId);
+        user.role === 'ADMIN' && (!user.companyId || v.companyId !== user.companyId);
 
       const canUserCancelActiveJob = Boolean(
         activeJobRef?.canCancel &&
         user.role !== 'SUPPLIER' &&
         !isCrossCompanyBranchView &&
-        (user.role !== 'BRANCH' ||
+        (user.role !== 'ADMIN' ||
           !user.branchId ||
           v.currentBranchId === user.branchId ||
           activeJobRef.requestedById === user.id)
@@ -134,7 +134,7 @@ export async function GET(request: NextRequest) {
       const ownerSiteCode = v.d365SiteId?.trim().toUpperCase();
       const ownerBranch = ownerSiteCode ? branchByCode.get(ownerSiteCode) : undefined;
 
-      // รถต่างบริษัทที่ BRANCH เรียกดูผ่าน scope=all (เพื่อสั่งสไลด์ข้ามบริษัท):
+      // รถต่างบริษัทที่ ADMIN (แอดมินสาขา) เรียกดูผ่าน scope=all (เพื่อสั่งสไลด์ข้ามบริษัท):
       // คืนเฉพาะฟิลด์ที่หน้าสร้างงานสไลด์ต้องใช้ และตัดข้อมูลภายใน/รายละเอียดงานค้างของบริษัทอื่นออก
       if (isCrossCompanyBranchView) {
         return {

@@ -24,8 +24,8 @@ export default function WashAnalyticsSections({
 
   return (
     <>
-      {/* Section 2: สถิติงานล้างรถแยกตามสาขา (Branch Breakdown) - เฉพาะแอดมิน */}
-      {currentRole !== 'BRANCH' && (
+      {/* Section 2: สถิติงานล้างรถแยกตามสาขา (Branch Breakdown) - เฉพาะ GM / Master */}
+      {currentRole !== 'ADMIN' && (
         <div className="rounded-2xl bg-white border border-gray-100 shadow-xs overflow-hidden">
           <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
             <div className="flex items-center gap-2">

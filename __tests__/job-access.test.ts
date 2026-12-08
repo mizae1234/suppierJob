@@ -16,7 +16,7 @@ function makeUser(overrides: Partial<SessionUser>): SessionUser {
     lastName: null,
     position: null,
     phone: null,
-    role: 'BRANCH',
+    role: 'ADMIN',
     companyId: 'comp-gi',
     companyCode: 'GI',
     branchId: 'br-gi01',
@@ -49,30 +49,30 @@ describe('job-access: canViewJob / canMutateJob / assertCanMutateJob', () => {
     });
   });
 
-  describe('ADMIN', () => {
+  describe('GM', () => {
     it('เข้าถึงงานในบริษัทตนเองได้', () => {
-      const adminGi = makeUser({ role: 'ADMIN', companyId: 'comp-gi', branchId: null });
-      expect(canViewJob(adminGi, baseJob)).toBe(true);
-      expect(canMutateJob(adminGi, baseJob)).toBe(true);
-      expect(assertCanMutateJob(adminGi, baseJob)).toBeNull();
+      const gmGi = makeUser({ role: 'GM', companyId: 'comp-gi', branchId: null });
+      expect(canViewJob(gmGi, baseJob)).toBe(true);
+      expect(canMutateJob(gmGi, baseJob)).toBe(true);
+      expect(assertCanMutateJob(gmGi, baseJob)).toBeNull();
     });
 
-    it('ป้องกัน Cross-Company IDOR: ADMIN บริษัท EV7 ห้ามดูหรือแก้ไขงานของบริษัท GI ที่ไม่เกี่ยวข้อง', () => {
-      const adminEv7 = makeUser({
-        role: 'ADMIN',
+    it('ป้องกัน Cross-Company IDOR: GM บริษัท EV7 ห้ามดูหรือแก้ไขงานของบริษัท GI ที่ไม่เกี่ยวข้อง', () => {
+      const gmEv7 = makeUser({
+        role: 'GM',
         companyId: 'comp-ev7',
         companyCode: 'EV7',
         branchId: null,
       });
-      expect(canViewJob(adminEv7, baseJob)).toBe(false);
-      expect(canMutateJob(adminEv7, baseJob)).toBe(false);
-      const res = assertCanMutateJob(adminEv7, baseJob);
+      expect(canViewJob(gmEv7, baseJob)).toBe(false);
+      expect(canMutateJob(gmEv7, baseJob)).toBe(false);
+      const res = assertCanMutateJob(gmEv7, baseJob);
       expect(res?.status).toBe(403);
     });
 
-    it('อนุญาตงานสไลด์ข้ามบริษัทหากสาขาต้นทางหรือปลายทางสังกัดบริษัทของ ADMIN', () => {
-      const adminEv7 = makeUser({
-        role: 'ADMIN',
+    it('อนุญาตงานสไลด์ข้ามบริษัทหากสาขาต้นทางหรือปลายทางสังกัดบริษัทของ GM', () => {
+      const gmEv7 = makeUser({
+        role: 'GM',
         companyId: 'comp-ev7',
         companyCode: 'EV7',
         branchId: null,
@@ -83,8 +83,8 @@ describe('job-access: canViewJob / canMutateJob / assertCanMutateJob', () => {
         destBranchId: 'br-ev7',
         destBranch: { companyId: 'comp-ev7' },
       };
-      expect(canViewJob(adminEv7, crossDestJob)).toBe(true);
-      expect(canMutateJob(adminEv7, crossDestJob)).toBe(true);
+      expect(canViewJob(gmEv7, crossDestJob)).toBe(true);
+      expect(canMutateJob(gmEv7, crossDestJob)).toBe(true);
 
       const crossPickupJob: JobScope = {
         ...baseJob,
@@ -92,21 +92,21 @@ describe('job-access: canViewJob / canMutateJob / assertCanMutateJob', () => {
         pickupBranchCompanyId: 'comp-ev7',
         pickupBranch: null,
       };
-      expect(canViewJob(adminEv7, crossPickupJob)).toBe(true);
+      expect(canViewJob(gmEv7, crossPickupJob)).toBe(true);
     });
 
-    it('ADMIN ที่ไม่ผูก companyId เข้าถึงได้ทั้งหมด', () => {
-      const globalAdmin = makeUser({ role: 'ADMIN', companyId: null, branchId: null });
-      expect(canViewJob(globalAdmin, baseJob)).toBe(true);
+    it('GM ที่ไม่ผูก companyId เข้าถึงได้ทั้งหมด', () => {
+      const globalGm = makeUser({ role: 'GM', companyId: null, branchId: null });
+      expect(canViewJob(globalGm, baseJob)).toBe(true);
     });
   });
 
-  describe('BRANCH', () => {
+  describe('ADMIN (แอดมินสาขา)', () => {
     it('เข้าถึงได้เมื่อเป็นสาขาเจ้าของงาน / สาขาต้นทาง / สาขาปลายทาง / ผู้สั่งงาน', () => {
       // เจ้าของ/ต้นทาง
-      expect(canViewJob(makeUser({ role: 'BRANCH', branchId: 'br-gi01' }), baseJob)).toBe(true);
+      expect(canViewJob(makeUser({ role: 'ADMIN', branchId: 'br-gi01' }), baseJob)).toBe(true);
       // ปลายทาง
-      expect(canViewJob(makeUser({ role: 'BRANCH', branchId: 'br-gi02' }), baseJob)).toBe(true);
+      expect(canViewJob(makeUser({ role: 'ADMIN', branchId: 'br-gi02' }), baseJob)).toBe(true);
       // ต้นทางแยกจาก branchId (owner)
       const slideJob: JobScope = {
         ...baseJob,
@@ -114,11 +114,11 @@ describe('job-access: canViewJob / canMutateJob / assertCanMutateJob', () => {
         pickupBranchId: 'br-pickup',
         destBranchId: 'br-dest',
       };
-      expect(canViewJob(makeUser({ role: 'BRANCH', branchId: 'br-pickup' }), slideJob)).toBe(true);
+      expect(canViewJob(makeUser({ role: 'ADMIN', branchId: 'br-pickup' }), slideJob)).toBe(true);
       // ผู้สั่งงานเอง
       expect(
         canViewJob(
-          makeUser({ id: 'user-creator', role: 'BRANCH', branchId: 'br-other' }),
+          makeUser({ id: 'user-creator', role: 'ADMIN', branchId: 'br-other' }),
           baseJob
         )
       ).toBe(true);
@@ -127,7 +127,7 @@ describe('job-access: canViewJob / canMutateJob / assertCanMutateJob', () => {
     it('ห้ามสาขาอื่นที่ไม่เกี่ยวข้องดูหรือแก้ไข (403)', () => {
       const otherBranch = makeUser({
         id: 'user-other',
-        role: 'BRANCH',
+        role: 'ADMIN',
         companyId: 'comp-gi',
         branchId: 'br-gi09',
       });
@@ -137,10 +137,10 @@ describe('job-access: canViewJob / canMutateJob / assertCanMutateJob', () => {
       expect(res?.status).toBe(403);
     });
 
-    it('กรณีผู้ใช้ BRANCH ไม่มี branchId: ตรวจด้วย companyId แทน (ไม่มี companyId → false)', () => {
-      const sameCompany = makeUser({ role: 'BRANCH', branchId: null, companyId: 'comp-gi' });
-      const diffCompany = makeUser({ role: 'BRANCH', branchId: null, companyId: 'comp-ev7' });
-      const noCompany = makeUser({ role: 'BRANCH', branchId: null, companyId: null });
+    it('กรณีผู้ใช้ ADMIN (แอดมินสาขา) ไม่มี branchId: ตรวจด้วย companyId แทน (ไม่มี companyId → false)', () => {
+      const sameCompany = makeUser({ role: 'ADMIN', branchId: null, companyId: 'comp-gi' });
+      const diffCompany = makeUser({ role: 'ADMIN', branchId: null, companyId: 'comp-ev7' });
+      const noCompany = makeUser({ role: 'ADMIN', branchId: null, companyId: null });
 
       expect(canViewJob(sameCompany, baseJob)).toBe(true);
       expect(canViewJob(diffCompany, baseJob)).toBe(false);

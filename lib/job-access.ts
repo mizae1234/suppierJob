@@ -34,14 +34,14 @@ export function canViewJob(user: SessionUser, job: JobScope): boolean {
   switch (user.role) {
     case 'MASTER':
       return true;
-    case 'ADMIN':
+    case 'GM':
       if (!user.companyId) return true;
       return (
         job.companyId === user.companyId ||
         pickupBranchCompanyId === user.companyId ||
         destBranchCompanyId === user.companyId
       );
-    case 'BRANCH':
+    case 'ADMIN':
       if (!user.branchId) {
         return Boolean(user.companyId) && job.companyId === user.companyId;
       }
@@ -78,8 +78,8 @@ export function assertCanMutateJob(
 
   const errorByRole: Record<SessionUser['role'], string> = {
     MASTER: 'คุณไม่มีสิทธิ์แก้ไขงานนี้',
-    ADMIN: 'คุณไม่มีสิทธิ์แก้ไขงานของบริษัทอื่น',
-    BRANCH: 'คุณไม่มีสิทธิ์จัดการงานของสาขาอื่น',
+    GM: 'คุณไม่มีสิทธิ์แก้ไขงานของบริษัทอื่น',
+    ADMIN: 'คุณไม่มีสิทธิ์จัดการงานของสาขาอื่น',
     SUPPLIER: 'คุณไม่มีสิทธิ์แก้ไขงานของ Supplier อื่น',
   };
 

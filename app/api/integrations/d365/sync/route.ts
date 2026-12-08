@@ -6,11 +6,11 @@ import { runD365VehicleSync } from '@/lib/d365/vehicle-sync';
 
 /**
  * GET  /api/integrations/d365/sync — ประวัติการ Sync ล่าสุด + สถานะการตั้งค่า
- * POST /api/integrations/d365/sync — สั่ง Sync รถจาก D365 ทันที (MASTER / ADMIN)
+ * POST /api/integrations/d365/sync — สั่ง Sync รถจาก D365 ทันที (MASTER / GM)
  */
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN', 'BRANCH']);
+  const auth = await requireAuth(request, ['MASTER', 'GM', 'ADMIN']);
   if (auth.response) return auth.response;
 
   try {
@@ -25,8 +25,8 @@ export async function GET(request: NextRequest) {
       intervalMinutes: Number(process.env.D365_SYNC_INTERVAL_MINUTES) || 60,
       runs: runs.map(r => ({
         ...r,
-        // ผู้ใช้ BRANCH ไม่ต้องเห็นรายละเอียด error
-        errors: auth.user.role === 'BRANCH' ? null : safeParse(r.errors),
+        // ผู้ใช้ ADMIN (แอดมินสาขา) ไม่ต้องเห็นรายละเอียด error
+        errors: auth.user.role === 'ADMIN' ? null : safeParse(r.errors),
       })),
     });
   } catch (error) {
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN']);
+  const auth = await requireAuth(request, ['MASTER', 'GM']);
   if (auth.response) return auth.response;
 
   if (!isD365Configured()) {

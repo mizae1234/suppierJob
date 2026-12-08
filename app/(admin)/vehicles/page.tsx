@@ -75,7 +75,7 @@ export default function VehicleStockPage() {
     refreshData,
   } = useApp();
 
-  const canSyncD365 = currentRole === 'MASTER' || currentRole === 'ADMIN';
+  const canSyncD365 = currentRole === 'MASTER' || currentRole === 'GM';
 
   const [activeTab, setActiveTab] = useState<'STOCK' | 'SLIDE_LOGS'>('STOCK');
 

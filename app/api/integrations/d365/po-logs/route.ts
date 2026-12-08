@@ -3,9 +3,9 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 
-// GET: ดึงประวัติการยิงเปิด Purchase Order (D365PoLog) ทั้งหมด (เฉพาะ MASTER / ADMIN)
+// GET: ดึงประวัติการยิงเปิด Purchase Order (D365PoLog) ทั้งหมด (เฉพาะ MASTER / GM)
 export async function GET(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN']);
+  const auth = await requireAuth(request, ['MASTER', 'GM']);
   if (auth.response) return auth.response;
   const { user } = auth;
 
@@ -21,8 +21,8 @@ export async function GET(request: NextRequest) {
 
     const where: Prisma.D365PoLogWhereInput = {};
 
-    // ADMIN ที่ผูกกับบริษัท เห็นเฉพาะ PO Log ของใบงานในบริษัทตนเอง
-    if (user.role === 'ADMIN' && user.companyId) {
+    // GM ที่ผูกกับบริษัท เห็นเฉพาะ PO Log ของใบงานในบริษัทตนเอง
+    if (user.role === 'GM' && user.companyId) {
       where.job = { companyId: user.companyId };
     }
 

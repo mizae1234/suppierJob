@@ -11,7 +11,7 @@ interface AuthUser {
   lastName: string | null;
   position: string | null;
   phone: string | null;
-  role: 'MASTER' | 'ADMIN' | 'BRANCH' | 'SUPPLIER';
+  role: 'MASTER' | 'GM' | 'ADMIN' | 'SUPPLIER';
   branchId: string | null;
   branchName: string | null;
   branchCode: string | null;

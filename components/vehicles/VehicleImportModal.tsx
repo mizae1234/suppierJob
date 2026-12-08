@@ -54,8 +54,8 @@ export default function VehicleImportModal({ isOpen, onClose }: VehicleImportMod
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isBranchUser =
-    user?.role === 'BRANCH' ||
-    currentRole === 'BRANCH' ||
+    user?.role === 'ADMIN' ||
+    currentRole === 'ADMIN' ||
     Boolean(user?.branchId);
 
   const effectiveUserBranchId = user?.branchId || currentBranchId || (isBranchUser ? branches[0]?.id : undefined);

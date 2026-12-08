@@ -5,12 +5,12 @@ import { logAuditFromUser } from '@/lib/audit-log';
 import { parseBody, updateBranchLocationSchema } from '@/lib/validation';
 
 // PATCH: อัปเดตพิกัด GPS ของสาขา (ใช้สำหรับคำนวณระยะทาง + ปุ่มนำทางของ Supplier)
-// สิทธิ์: MASTER (ทุกบริษัท), ADMIN (เฉพาะบริษัทตัวเอง)
+// สิทธิ์: MASTER (ทุกบริษัท), GM (เฉพาะบริษัทตัวเอง), ADMIN (เฉพาะสาขาตัวเอง)
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN', 'BRANCH']);
+  const auth = await requireAuth(request, ['MASTER', 'GM', 'ADMIN']);
   if (auth.response) return auth.response;
   const { user } = auth;
 
@@ -25,11 +25,11 @@ export async function PATCH(
       return NextResponse.json({ error: 'ไม่พบสาขานี้' }, { status: 404 });
     }
 
-    if (user.role === 'ADMIN' && user.companyId && user.companyId !== branch.companyId) {
+    if (user.role === 'GM' && user.companyId && user.companyId !== branch.companyId) {
       return NextResponse.json({ error: 'คุณไม่มีสิทธิ์แก้ไขสาขาของบริษัทอื่น' }, { status: 403 });
     }
 
-    if (user.role === 'BRANCH' && user.branchId !== branch.id) {
+    if (user.role === 'ADMIN' && user.branchId !== branch.id) {
       return NextResponse.json({ error: 'คุณสามารถแก้ไขพิกัดได้เฉพาะสาขาของตนเองเท่านั้น' }, { status: 403 });
     }
 

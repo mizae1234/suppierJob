@@ -14,7 +14,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN']);
+  const auth = await requireAuth(request, ['MASTER', 'GM']);
   if (auth.response) return auth.response;
   const { user } = auth;
 

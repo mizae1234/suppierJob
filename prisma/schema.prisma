@@ -17,7 +17,7 @@ model User {
   lastName    String?   // นามสกุล
   position    String?   // ตำแหน่ง เช่น ผู้จัดการสาขา, เจ้าหน้าที่ขาย
   phone       String?   // เบอร์โทรศัพท์
-  role        String    // ADMIN, BRANCH, SUPPLIER
+  role        String    // MASTER, GM, ADMIN, SUPPLIER
   companyId   String?
   company     Company?  @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   branchId    String?
@@ -375,7 +375,7 @@ model JobActivity {
   job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
   action      String   // ITEM_COMPLETED, ITEM_REJECTED, JOB_APPROVED, JOB_REJECTED, JOB_CANCELLED, JOB_CREATED, EVIDENCE_UPLOADED
   actor       String?  // ชื่อผู้ทำ เช่น "CleanPro Supplier", "สาขาพระราม 9"
-  actorRole   String?  // SUPPLIER, BRANCH, SYSTEM
+  actorRole   String?  // SUPPLIER, ADMIN, GM, MASTER, SYSTEM
   itemId      String?  // FK → CarWashItem.id (ถ้าเป็น event ระดับคัน)
   vin         String?  // VIN ของรถที่เกี่ยวข้อง
   description String   // ข้อความอธิบายเหตุการณ์
@@ -416,7 +416,7 @@ model AuditLog {
   id          String   @id @default(uuid())
   userId      String?  // FK → User (nullable สำหรับ system events)
   userName    String?  // Snapshot ชื่อผู้กระทำ ณ เวลานั้น
-  userRole    String?  // MASTER, ADMIN, BRANCH, SUPPLIER
+  userRole    String?  // MASTER, GM, ADMIN, SUPPLIER
   supplierId  String?  // ถ้า action เกี่ยวกับ Supplier
   action      String   // LOGIN, LOGOUT, CREATE_JOB, APPROVE_JOB, REJECT_JOB, CREATE_INVOICE, UPDATE_ITEM_STATUS, etc.
   entityType  String?  // Job, Invoice, Vehicle, User, CarWashItem
@@ -464,7 +464,7 @@ model VehicleSlideLog {
   
   actorId        String?
   actorName      String?
-  actorRole      String?   // ADMIN, BRANCH, SUPPLIER, MASTER
+  actorRole      String?   // GM, ADMIN, SUPPLIER, MASTER
   
   remarks        String?
   createdAt      DateTime  @default(now())

@@ -62,7 +62,7 @@ function UserFormModalBody({
       lastName: '',
       position: '',
       phone: '',
-      role: 'BRANCH' as 'MASTER' | 'ADMIN' | 'BRANCH' | 'SUPPLIER',
+      role: 'ADMIN' as 'MASTER' | 'GM' | 'ADMIN' | 'SUPPLIER',
       companyId: companies[0]?.id || '',
       branchId: companies[0]?.branches[0]?.id || '',
       supplierId: suppliers[0]?.id || '',
@@ -132,7 +132,7 @@ function UserFormModalBody({
             phone: formData.phone,
             role: formData.role,
             companyId: formData.role === 'MASTER' ? null : formData.companyId,
-            branchId: formData.role === 'BRANCH' ? formData.branchId : null,
+            branchId: formData.role === 'ADMIN' ? formData.branchId : null,
             supplierId: formData.role === 'SUPPLIER' ? formData.supplierId : null,
           }),
         });
@@ -170,7 +170,7 @@ function UserFormModalBody({
             phone: formData.phone,
             role: formData.role,
             companyId: formData.role === 'MASTER' ? null : formData.companyId,
-            branchId: formData.role === 'BRANCH' ? formData.branchId : null,
+            branchId: formData.role === 'ADMIN' ? formData.branchId : null,
             supplierId: formData.role === 'SUPPLIER' ? formData.supplierId : null,
           }),
         });
@@ -344,8 +344,8 @@ function UserFormModalBody({
             </label>
             <div className="grid grid-cols-2 gap-2">
               {([
-                { key: 'BRANCH', label: 'BRANCH', desc: 'เจ้าหน้าที่สาขา', icon: MapPin },
-                { key: 'ADMIN', label: 'ADMIN', desc: 'ผู้ดูแลระดับบริษัท', icon: Building2 },
+                { key: 'ADMIN', label: 'ADMIN', desc: 'แอดมินสาขา', icon: MapPin },
+                { key: 'GM', label: 'GM', desc: 'ผู้จัดการทั่วไป / ระดับบริษัท', icon: Building2 },
                 { key: 'SUPPLIER', label: 'SUPPLIER', desc: 'คู่ค้าบริการ', icon: Truck },
                 { key: 'MASTER', label: 'MASTER', desc: 'ผู้ดูแลระบบสูงสุด', icon: Shield },
               ] as const).map(r => {
@@ -373,8 +373,8 @@ function UserFormModalBody({
             </div>
           </div>
 
-          {/* Conditional: Company & Branch if ADMIN or BRANCH */}
-          {(formData.role === 'ADMIN' || formData.role === 'BRANCH') && (
+          {/* Conditional: Company & Branch if GM or ADMIN */}
+          {(formData.role === 'GM' || formData.role === 'ADMIN') && (
             <div className="space-y-3 p-3.5 rounded-xl bg-gray-50/70 border border-gray-200/70">
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
@@ -398,7 +398,7 @@ function UserFormModalBody({
                 />
               </div>
 
-              {formData.role === 'BRANCH' && (
+              {formData.role === 'ADMIN' && (
                 <div>
                   <label className="block text-xs font-bold text-gray-700 mb-1">
                     สังกัดสาขา <span className="text-red-500">*</span>

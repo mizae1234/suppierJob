@@ -59,8 +59,8 @@ export default function UserManagementPage() {
   const roleOptions: DropdownOption[] = useMemo(() => [
     { value: 'ALL', label: 'ทุกบทบาท (Role)', icon: Shield },
     { value: 'MASTER', label: 'Master (สูงสุด)', dot: '#ef4444', badge: 'สูงสุด', badgeClass: 'bg-red-50 text-red-700' },
-    { value: 'ADMIN', label: 'Admin (บริษัท)', dot: '#3b82f6', badge: 'บริษัท', badgeClass: 'bg-blue-50 text-blue-700' },
-    { value: 'BRANCH', label: 'Branch (สาขา)', dot: '#10b981', badge: 'สาขา', badgeClass: 'bg-emerald-50 text-[#0f5238]' },
+    { value: 'GM', label: 'GM (ผู้จัดการทั่วไป)', dot: '#3b82f6', badge: 'บริษัท', badgeClass: 'bg-blue-50 text-blue-700' },
+    { value: 'ADMIN', label: 'Admin (แอดมินสาขา)', dot: '#10b981', badge: 'สาขา', badgeClass: 'bg-emerald-50 text-[#0f5238]' },
     { value: 'SUPPLIER', label: 'Supplier (คู่ค้า)', dot: '#f59e0b', badge: 'คู่ค้า', badgeClass: 'bg-amber-50 text-amber-700' },
   ], []);
 
@@ -237,8 +237,8 @@ export default function UserManagementPage() {
   const stats = useMemo(() => {
     return {
       total: users.length,
-      admin: users.filter(u => u.role === 'MASTER' || u.role === 'ADMIN').length,
-      branch: users.filter(u => u.role === 'BRANCH').length,
+      admin: users.filter(u => u.role === 'MASTER' || u.role === 'GM').length,
+      branch: users.filter(u => u.role === 'ADMIN').length,
       supplier: users.filter(u => u.role === 'SUPPLIER').length,
       inactive: users.filter(u => !u.isActive).length,
     };
@@ -310,7 +310,7 @@ export default function UserManagementPage() {
             <Shield className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs text-gray-500 font-medium">Master / Admin</p>
+            <p className="text-xs text-gray-500 font-medium">Master / GM</p>
             <p className="text-xl font-black text-gray-900">{stats.admin}</p>
           </div>
         </div>
@@ -320,7 +320,7 @@ export default function UserManagementPage() {
             <Building2 className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs text-gray-500 font-medium">เจ้าหน้าที่สาขา</p>
+            <p className="text-xs text-gray-500 font-medium">แอดมินสาขา</p>
             <p className="text-xl font-black text-gray-900">{stats.branch}</p>
           </div>
         </div>
@@ -465,7 +465,7 @@ export default function UserManagementPage() {
                       icon: Shield,
                       label: 'MASTER',
                     };
-                  } else if (user.role === 'ADMIN') {
+                  } else if (user.role === 'GM') {
                     roleBadge = {
                       bg: 'bg-blue-50',
                       text: 'text-blue-700',
@@ -474,9 +474,9 @@ export default function UserManagementPage() {
                       avatarText: 'text-blue-700',
                       avatarBorder: 'border-blue-200/80',
                       icon: Building2,
-                      label: 'ADMIN',
+                      label: 'GM',
                     };
-                  } else if (user.role === 'BRANCH') {
+                  } else if (user.role === 'ADMIN') {
                     roleBadge = {
                       bg: 'bg-emerald-50',
                       text: 'text-emerald-700',
@@ -485,7 +485,7 @@ export default function UserManagementPage() {
                       avatarText: 'text-emerald-700',
                       avatarBorder: 'border-emerald-200/80',
                       icon: MapPin,
-                      label: 'BRANCH',
+                      label: 'ADMIN',
                     };
                   } else if (user.role === 'SUPPLIER') {
                     roleBadge = {
@@ -575,7 +575,7 @@ export default function UserManagementPage() {
                               </p>
                             </div>
                           </div>
-                        ) : user.role === 'BRANCH' ? (
+                        ) : user.role === 'ADMIN' ? (
                           <div className="flex items-center gap-2">
                             <div className="w-7 h-7 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                               <MapPin className="w-3.5 h-3.5" />

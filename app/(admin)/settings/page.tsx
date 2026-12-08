@@ -119,19 +119,19 @@ DATABASE_URL=&quot;sqlserver://localhost:1433;database=SupplierJobDB;user=sa;pas
           <span>จำลองสลับสิทธิ์ผู้ใช้งาน (Interactive Role Simulation)</span>
         </h2>
         <p className="text-xs text-gray-500">
-          เลือกว่าต้องการทดสอบมุมมองระบบในฐานะ Admin, Branch หรือ Supplier
+          เลือกว่าต้องการทดสอบมุมมองระบบในฐานะ GM, Admin สาขา หรือ Supplier
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {([
             {
-              role: 'ADMIN' as UserRole,
-              title: '1. Admin ส่วนกลาง',
+              role: 'GM' as UserRole,
+              title: '1. GM (ผู้จัดการทั่วไป / ระดับบริษัท)',
               desc: 'ดูและจัดการได้ทุกบริษัท ทุกสาขา ทุกงาน และ Invoice',
             },
             {
-              role: 'BRANCH' as UserRole,
-              title: '2. Branch (สาขา)',
+              role: 'ADMIN' as UserRole,
+              title: '2. Admin (แอดมินสาขา)',
               desc: 'สร้างงานเฉพาะรถในสต็อกสาขาตนเอง และตรวจรับงาน',
             },
             {

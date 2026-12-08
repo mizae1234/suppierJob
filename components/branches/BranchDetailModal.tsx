@@ -30,8 +30,8 @@ export function BranchDetailModal({ branch, onClose, onUpdated, onDeleted, onOpe
   const { currentRole, currentCompany } = useApp();
   const { user } = useAuth();
   const isBranchUser =
-    currentRole === 'BRANCH' ||
-    user?.role === 'BRANCH' ||
+    currentRole === 'ADMIN' ||
+    user?.role === 'ADMIN' ||
     Boolean(user?.branchId) ||
     currentCompany === 'EV7' ||
     user?.companyCode === 'EV7' ||

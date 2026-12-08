@@ -45,11 +45,11 @@ export default function SlideJobsTable({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-base font-bold text-gray-900 tracking-tight">
-                {currentRole === 'BRANCH'
+                {currentRole === 'ADMIN'
                   ? 'รายงานการสไลด์รถทั้งหมดของสาขา'
                   : 'รายงานการสไลด์รถทั้งหมด (Vehicle Slide Report)'}
               </h3>
-              {currentRole === 'BRANCH' && activeBranch && (
+              {currentRole === 'ADMIN' && activeBranch && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200/80 text-xs font-bold whitespace-nowrap">
                   <Building2 className="w-3.5 h-3.5 text-emerald-700" />
                   <span>{activeBranch.name}</span>
@@ -60,7 +60,7 @@ export default function SlideJobsTable({
               </span>
             </div>
             <p className="text-xs text-gray-500 mt-1">
-              {currentRole === 'BRANCH'
+              {currentRole === 'ADMIN'
                 ? 'รายการใบงานขนส่งรถสไลด์ทั้งหมดของสาขา ทั้งเที่ยวส่งรถออกและรับรถเข้า พร้อมสถานะและค่าบริการ'
                 : 'ประวัติและรายการใบงานขนส่งรถสไลด์ทั้งหมดในระบบ พร้อมสถานะและค่าบริการ'}
             </p>
@@ -72,7 +72,7 @@ export default function SlideJobsTable({
       <div className="p-3 bg-gray-50/70 border-b border-gray-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Left: Direction Tabs (for Branch) */}
         <div className="flex items-center gap-2 flex-wrap">
-          {currentRole === 'BRANCH' && (
+          {currentRole === 'ADMIN' && (
             <div className="flex items-center p-1 bg-white rounded-xl border border-gray-200/80 shadow-2xs">
               <button
                 type="button"
@@ -194,9 +194,9 @@ export default function SlideJobsTable({
             {jobs.map(j => {
               const st = getStatusMeta(j.status);
               const isOutbound =
-                currentRole === 'BRANCH' && currentBranchId && j.pickupBranchId === currentBranchId;
+                currentRole === 'ADMIN' && currentBranchId && j.pickupBranchId === currentBranchId;
               const isInbound =
-                currentRole === 'BRANCH' && currentBranchId && j.destBranchId === currentBranchId;
+                currentRole === 'ADMIN' && currentBranchId && j.destBranchId === currentBranchId;
 
               return (
                 <tr key={j.id} className="hover:bg-gray-50/80 transition-colors">
@@ -222,7 +222,7 @@ export default function SlideJobsTable({
                   {/* Route & Direction */}
                   <td className="py-4 px-4 min-w-[280px]">
                     <div className="flex flex-col gap-1.5">
-                      {currentRole === 'BRANCH' && (
+                      {currentRole === 'ADMIN' && (
                         <div>
                           {isOutbound ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200/80 shadow-2xs whitespace-nowrap">

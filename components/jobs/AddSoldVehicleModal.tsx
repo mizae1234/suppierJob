@@ -96,7 +96,7 @@ function AddSoldVehicleModalBody({
   const initialTrimmed = initialSearchTerm.trim();
   const initialLooksLikeVin = /^[0-9A-HJ-NPR-Z]{6,17}$/i.test(initialTrimmed);
 
-  const canAdminOverride = currentRole === 'MASTER' || currentRole === 'ADMIN';
+  const canAdminOverride = currentRole === 'MASTER' || currentRole === 'GM';
   const preferredCompanyCode = useMemo(() => {
     if (!selectedBranchId) return undefined;
     return branches.find((b) => b.id === selectedBranchId)?.code?.trim().toUpperCase();

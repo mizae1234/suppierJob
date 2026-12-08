@@ -62,7 +62,7 @@ export function D365Panel({
   const isTransferPending = transferStatus === 'PENDING';
   const isTransferSkipped = transferStatus === 'SKIPPED';
   const canRetryTransfer =
-    (currentRole === 'MASTER' || currentRole === 'ADMIN') &&
+    (currentRole === 'MASTER' || currentRole === 'GM') &&
     isSlideTransferEligible &&
     (isTransferFailed || !transferStatus);
 
@@ -82,7 +82,7 @@ export function D365Panel({
   const isGrUnknown = grStatus === 'UNKNOWN';
   const isGrFailed = grStatus === 'FAILED' || (!grStatus && showGrCard);
   const canRetryGr =
-    (currentRole === 'MASTER' || currentRole === 'ADMIN') &&
+    (currentRole === 'MASTER' || currentRole === 'GM') &&
     Boolean(onRetryGr) &&
     showGrCard &&
     (isGrFailed || isGrUnknown);
@@ -216,8 +216,8 @@ export function D365Panel({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Retry PO Button for MASTER / ADMIN (แสดงเมื่อเคยส่งล้มเหลว หรือวางบิลแล้วแต่ยังไม่มีเลข PO) */}
-            {(currentRole === 'MASTER' || currentRole === 'ADMIN') &&
+            {/* Retry PO Button for MASTER / GM (แสดงเมื่อเคยส่งล้มเหลว หรือวางบิลแล้วแต่ยังไม่มีเลข PO) */}
+            {(currentRole === 'MASTER' || currentRole === 'GM') &&
               !hasPo &&
               !isPoPending &&
               isApprovedOrInvoiced &&

@@ -67,7 +67,7 @@ interface SeedUser {
   lastName?: string;
   position?: string;
   phone?: string;
-  role: 'MASTER' | 'ADMIN' | 'BRANCH' | 'SUPPLIER';
+  role: 'MASTER' | 'GM' | 'ADMIN' | 'SUPPLIER';
   companyCode?: string;
   branchCode?: string;
   supplierCode?: string;

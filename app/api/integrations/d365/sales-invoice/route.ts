@@ -14,7 +14,7 @@ import { lookupD365SalesInvoiceSchema, parseBody } from '@/lib/validation';
  * - หากไม่พบและ `searchAllCompanies !== false` จะค้นหาข้ามทุกบริษัทในเครือ (`GI`, `GI01`–`GI12`)
  */
 export async function POST(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN', 'BRANCH']);
+  const auth = await requireAuth(request, ['MASTER', 'GM', 'ADMIN']);
   if (auth.response) return auth.response;
 
   const parsed = await parseBody(request, lookupD365SalesInvoiceSchema);

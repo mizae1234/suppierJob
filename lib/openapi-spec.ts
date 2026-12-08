@@ -647,7 +647,7 @@ export const openApiSpec = {
       },
       post: {
         tags: ['Vehicles'],
-        summary: 'สั่ง Sync รถในสต็อกจาก D365 ทันที (MASTER / ADMIN)',
+        summary: 'สั่ง Sync รถในสต็อกจาก D365 ทันที (MASTER / GM)',
         description:
           'ดึงรถรายคันจาก D365 (BPC_InventOnHand) ทุกบริษัท แล้ว upsert ลงตาราง Vehicle ' +
           'รถที่ไม่อยู่ใน D365 แล้วจะถูก mark เป็น OUT_OF_STOCK',
@@ -869,7 +869,7 @@ export const openApiSpec = {
         properties: {
           id: { type: 'string' },
           username: { type: 'string' },
-          role: { type: 'string', enum: ['ADMIN', 'BRANCH', 'SUPPLIER', 'EXECUTIVE'] },
+          role: { type: 'string', enum: ['MASTER', 'GM', 'ADMIN', 'SUPPLIER'] },
           branchId: { type: 'string', nullable: true },
           companyId: { type: 'string', nullable: true },
           supplierId: { type: 'string', nullable: true },
@@ -950,7 +950,7 @@ export const openApiSpec = {
         properties: {
           username: { type: 'string' },
           password: { type: 'string' },
-          role: { type: 'string', enum: ['ADMIN', 'BRANCH', 'SUPPLIER', 'EXECUTIVE'] },
+          role: { type: 'string', enum: ['MASTER', 'GM', 'ADMIN', 'SUPPLIER'] },
           firstName: { type: 'string' },
           lastName: { type: 'string' },
           branchId: { type: 'string' },

@@ -13,10 +13,10 @@ import { syncD365Warehouses } from '@/lib/d365/warehouse-sync';
  * - company=GI01 | ALL (ไม่ระบุหรือ ALL = ดึงทุกบริษัทในตาราง Master)
  * - scope=branch | all (ค่าเริ่มต้น: branch เมื่อระบุ company เพื่อให้ dropdown รถสไลด์กรองเฉพาะคลังของสาขานั้น; all = คืนทุกแถวในบริษัทนั้น)
  * - includeInactive=1 (รวมคลังที่ isActive=false)
- * - refresh=1 (บังคับซิงค์จาก D365 เข้าตาราง Master ก่อนคืนค่า — เฉพาะ MASTER/ADMIN หรือเมื่อตารางยังว่าง)
+ * - refresh=1 (บังคับซิงค์จาก D365 เข้าตาราง Master ก่อนคืนค่า — เฉพาะ MASTER/GM หรือเมื่อตารางยังว่าง)
  */
 export async function GET(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN', 'BRANCH']);
+  const auth = await requireAuth(request, ['MASTER', 'GM', 'ADMIN']);
   if (auth.response) return auth.response;
 
   const rawCompany = request.nextUrl.searchParams.get('company')?.trim().toUpperCase() || '';
@@ -29,9 +29,9 @@ export async function GET(request: NextRequest) {
   const forceRefresh = request.nextUrl.searchParams.get('refresh') === '1';
 
   try {
-    // หากขอ refresh=1 (เฉพาะ MASTER/ADMIN) → ซิงค์จาก D365 เข้าตาราง Master ก่อน
+    // หากขอ refresh=1 (เฉพาะ MASTER/GM) → ซิงค์จาก D365 เข้าตาราง Master ก่อน
     let syncedNow = false;
-    if (forceRefresh && (auth.user.role === 'MASTER' || auth.user.role === 'ADMIN') && isD365Configured()) {
+    if (forceRefresh && (auth.user.role === 'MASTER' || auth.user.role === 'GM') && isD365Configured()) {
       await syncD365Warehouses({ company: safeCompany || null });
       syncedNow = true;
     }
@@ -142,7 +142,7 @@ export async function GET(request: NextRequest) {
  * Body (optional): { company?: "GI01" } — ไม่ระบุ = ซิงค์ทุกสาขา (GI, GI01..GI12)
  */
 export async function POST(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN']);
+  const auth = await requireAuth(request, ['MASTER', 'GM']);
   if (auth.response) return auth.response;
 
   if (!isD365Configured()) {

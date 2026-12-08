@@ -89,7 +89,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ companies });
     }
 
-    // พนักงานภายใน (MASTER / ADMIN / BRANCH): เห็นรายชื่อบริษัทและสาขาในเครือ (ใช้เลือกปลายทางสไลด์ข้ามสาขาได้)
+    // พนักงานภายใน (MASTER / GM / ADMIN): เห็นรายชื่อบริษัทและสาขาในเครือ (ใช้เลือกปลายทางสไลด์ข้ามสาขาได้)
     const companies = await prisma.company.findMany({
       include: {
         branches: {

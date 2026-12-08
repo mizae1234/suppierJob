@@ -3,10 +3,10 @@ import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 import { syncSupplierVendorCodes } from '@/lib/d365/vendors';
 
-/** ดึงรหัส Vendor ทุกสาขาของ Supplier จาก D365 (จับคู่ด้วย VendorPartyNumber) — ADMIN/MASTER */
+/** ดึงรหัส Vendor ทุกสาขาของ Supplier จาก D365 (จับคู่ด้วย VendorPartyNumber) — GM/MASTER */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN']);
+  const auth = await requireAuth(request, ['MASTER', 'GM']);
   if (auth.response) return auth.response;
 
   try {

@@ -102,7 +102,7 @@ export function DrawerFooter({
           </button>
         )}
 
-        {(currentRole === 'BRANCH' || currentRole === 'ADMIN' || currentRole === 'MASTER') &&
+        {(currentRole === 'ADMIN' || currentRole === 'GM' || currentRole === 'MASTER') &&
           job.status === 'WAITING_APPROVAL' &&
           (() => {
             if (job.d365PoStatus === 'PENDING') {

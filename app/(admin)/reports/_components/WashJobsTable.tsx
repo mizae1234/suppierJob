@@ -41,11 +41,11 @@ export default function WashJobsTable({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-base font-bold text-gray-900 tracking-tight">
-                {currentRole === 'BRANCH'
+                {currentRole === 'ADMIN'
                   ? 'รายงานการล้างรถทั้งหมดของสาขา'
                   : 'รายงานการล้างรถทั้งหมด (Car Wash Report)'}
               </h3>
-              {currentRole === 'BRANCH' && activeBranch && (
+              {currentRole === 'ADMIN' && activeBranch && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200/80 text-xs font-bold whitespace-nowrap">
                   <Building2 className="w-3.5 h-3.5 text-emerald-700" />
                   <span>{activeBranch.name}</span>
@@ -56,7 +56,7 @@ export default function WashJobsTable({
               </span>
             </div>
             <p className="text-xs text-gray-500 mt-1">
-              {currentRole === 'BRANCH'
+              {currentRole === 'ADMIN'
                 ? 'รายการใบสั่งล้างรถทั้งหมดของสาขา พร้อมรายละเอียดรถ แพ็กเกจที่ล้าง และค่าบริการ'
                 : 'ประวัติและรายการใบสั่งล้างรถทั้งหมดในระบบ พร้อมรายละเอียดรถ แพ็กเกจที่ล้าง และค่าบริการ'}
             </p>
@@ -172,7 +172,7 @@ export default function WashJobsTable({
                         <span className="font-semibold text-gray-900 text-xs leading-snug">
                           {j.supplierName || 'ไม่ระบุ Supplier'}
                         </span>
-                        {currentRole !== 'BRANCH' && j.branchName && (
+                        {currentRole !== 'ADMIN' && j.branchName && (
                           <span className="text-[10px] text-gray-400">
                             สาขา: {cleanBranchName(j.branchName)}
                           </span>

@@ -3,9 +3,9 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
 
-// GET: ดึง Audit Logs (เฉพาะ MASTER / ADMIN เท่านั้น)
+// GET: ดึง Audit Logs (เฉพาะ MASTER / GM เท่านั้น)
 export async function GET(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN']);
+  const auth = await requireAuth(request, ['MASTER', 'GM']);
   if (auth.response) return auth.response;
   const { user } = auth;
 
@@ -30,8 +30,8 @@ export async function GET(request: NextRequest) {
     const limit = Number.isFinite(parsedLimit) ? Math.min(100, Math.max(1, parsedLimit)) : 50;
     const skip = (page - 1) * limit;
 
-    // ADMIN ที่ผูกกับบริษัท เห็นเฉพาะ Audit Log ของผู้ใช้ในบริษัทตนเอง (รวมผู้ใช้สาขาที่สังกัดบริษัทนั้น)
-    if (user.role === 'ADMIN' && user.companyId) {
+    // GM ที่ผูกกับบริษัท เห็นเฉพาะ Audit Log ของผู้ใช้ในบริษัทตนเอง (รวมผู้ใช้สาขาที่สังกัดบริษัทนั้น)
+    if (user.role === 'GM' && user.companyId) {
       const companyUsers = await prisma.user.findMany({
         where: {
           OR: [

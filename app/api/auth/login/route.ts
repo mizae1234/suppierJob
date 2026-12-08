@@ -68,8 +68,8 @@ export async function POST(request: NextRequest) {
     resetRateLimit(failKey);
     resetRateLimit(userKey);
 
-    // Check company match for non-admin users (MASTER ไม่ผูกบริษัท → ไม่ต้องตรวจ)
-    if (companyCode && user.role !== 'ADMIN' && user.role !== 'MASTER') {
+    // Check company match for non-GM users (MASTER ไม่ผูกบริษัท → ไม่ต้องตรวจ)
+    if (companyCode && user.role !== 'GM' && user.role !== 'MASTER') {
       const userCompanyCode = user.company?.code || user.branch?.company?.code;
       if (userCompanyCode && userCompanyCode !== companyCode) {
         return NextResponse.json(

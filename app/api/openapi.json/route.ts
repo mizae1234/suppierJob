@@ -4,9 +4,9 @@ import { requireAuth } from '@/lib/auth';
 
 // GET /api/openapi.json
 // คืนค่า OpenAPI 3.0.3 Specification สำหรับนำไปใช้กับ Swagger UI, Postman, Insomnia
-// ต้อง login เป็น MASTER/ADMIN (ไม่เปิดเผยโครงสร้าง API ให้คนนอก)
+// ต้อง login เป็น MASTER/GM (ไม่เปิดเผยโครงสร้าง API ให้คนนอก)
 export async function GET(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN']);
+  const auth = await requireAuth(request, ['MASTER', 'GM']);
   if (auth.response) return auth.response;
 
   return NextResponse.json(openApiSpec, {

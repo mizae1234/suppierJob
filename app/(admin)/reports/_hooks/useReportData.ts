@@ -78,7 +78,7 @@ export function useReportData(initialTab: ReportTab = 'overview') {
   // Active tab: overview | wash | slide | vehicles
   const [activeTab, setActiveTab] = useState<ReportTab>(initialTab);
 
-  // Company filter: ALL | EV7 | GI (Only for ADMIN / MASTER)
+  // Company filter: ALL | EV7 | GI (Only for GM / MASTER)
   const [companyFilter, setCompanyFilter] = useState<CompanyFilter>('ALL');
 
   // Wash Report Filters

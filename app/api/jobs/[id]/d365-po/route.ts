@@ -34,8 +34,8 @@ export async function GET(
       return NextResponse.json({ error: 'ไม่พบข้อมูลใบสั่งงาน' }, { status: 404 });
     }
 
-    // เฉพาะ ADMIN/MASTER ที่ดูรายละเอียดดิบ (requestPayload/responseBody/requestUrl) ได้
-    const isAdminOrMaster = user.role === 'ADMIN' || user.role === 'MASTER';
+    // เฉพาะ GM/MASTER ที่ดูรายละเอียดดิบ (requestPayload/responseBody/requestUrl) ได้
+    const isAdminOrMaster = user.role === 'GM' || user.role === 'MASTER';
     const logs = isAdminOrMaster
       ? await prisma.d365PoLog.findMany({
           where: { jobId: id },
@@ -74,8 +74,8 @@ export async function POST(
   if (auth.response) return auth.response;
   const { user } = auth;
 
-  // เฉพาะ ADMIN หรือ MASTER เท่านั้นที่สามารถสั่งสร้าง PO ได้
-  if (user.role !== 'ADMIN' && user.role !== 'MASTER') {
+  // เฉพาะ GM หรือ MASTER เท่านั้นที่สามารถสั่งสร้าง PO ได้
+  if (user.role !== 'GM' && user.role !== 'MASTER') {
     return NextResponse.json({ error: 'ไม่มีสิทธิ์ดำเนินการ' }, { status: 403 });
   }
 

@@ -39,7 +39,7 @@ export function SupplierDetailDrawer({
   const { currentRole, setCurrentSupplierId, setCurrentRole, refreshData } = useApp();
   const [copiedAccount, setCopiedAccount] = useState<string | null>(null);
 
-  const canEditD365 = currentRole === 'MASTER' || currentRole === 'ADMIN';
+  const canEditD365 = currentRole === 'MASTER' || currentRole === 'GM';
 
   if (!supplier) return null;
 

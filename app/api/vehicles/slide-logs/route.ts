@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     // ─── Tenant & Role Isolation ─────────────────
     if (user.role === 'SUPPLIER') {
       where.supplierId = user.supplierId || 'none';
-    } else if (user.role === 'BRANCH') {
+    } else if (user.role === 'ADMIN') {
       if (user.branchId) {
         where.OR = [
           { pickupBranchId: user.branchId },
@@ -31,10 +31,10 @@ export async function GET(request: NextRequest) {
           { vehicle: { currentBranchId: user.branchId } },
         ];
       } else {
-        // fail-closed หากบัญชี BRANCH ไม่ได้ผูกสาขา
+        // fail-closed หากบัญชี ADMIN (แอดมินสาขา) ไม่ได้ผูกสาขา
         where.job = { companyId: user.companyId || '__none__' };
       }
-    } else if (user.role === 'ADMIN') {
+    } else if (user.role === 'GM') {
       const targetCompanyId = user.companyId || companyId;
       if (targetCompanyId) {
         where.job = { companyId: targetCompanyId };
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
     if (jobNumber) {
       where.jobNumber = jobNumber;
     }
-    if (branchId && user.role !== 'BRANCH') {
+    if (branchId && user.role !== 'ADMIN') {
       where.OR = [
         { pickupBranchId: branchId },
         { destBranchId: branchId },

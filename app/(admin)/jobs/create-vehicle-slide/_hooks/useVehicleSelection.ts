@@ -190,7 +190,7 @@ export function useVehicleSelection({
       const filteredVinSet = new Set(filteredVehicles.map((v) => v.vin));
       setSelectedVins((prev) => {
         const next = prev.filter((vin) => !filteredVinSet.has(vin));
-        if (next.length === 0 && currentRole === 'BRANCH') {
+        if (next.length === 0 && currentRole === 'ADMIN') {
           const myBranchId = activeBranchId || currentBranchId || authUserBranchId;
           if (myBranchId) setSelectedOriginBranchId(myBranchId);
         }
@@ -294,7 +294,7 @@ export function useVehicleSelection({
             setSelectedOriginBranchId(clickedVehicle.currentBranchId);
             // If branch user, and the car is from another branch, default destination to user's branch!
             const myBranchId = activeBranchId || currentBranchId || authUserBranchId;
-            if (currentRole === 'BRANCH' && myBranchId && myBranchId !== clickedVehicle.currentBranchId) {
+            if (currentRole === 'ADMIN' && myBranchId && myBranchId !== clickedVehicle.currentBranchId) {
               setDestBranchId(myBranchId);
             }
           }
@@ -303,7 +303,7 @@ export function useVehicleSelection({
 
       setSelectedVins((prev) => {
         const next = prev.includes(vin) ? prev.filter((item) => item !== vin) : [...prev, vin];
-        if (next.length === 0 && currentRole === 'BRANCH') {
+        if (next.length === 0 && currentRole === 'ADMIN') {
           const myBranchId = activeBranchId || currentBranchId || authUserBranchId;
           if (myBranchId) setSelectedOriginBranchId(myBranchId);
         }
@@ -330,7 +330,7 @@ export function useVehicleSelection({
     (vin: string) => {
       setSelectedVins((prev) => {
         const next = prev.filter((item) => item !== vin);
-        if (next.length === 0 && currentRole === 'BRANCH') {
+        if (next.length === 0 && currentRole === 'ADMIN') {
           const myBranchId = activeBranchId || currentBranchId || authUserBranchId;
           if (myBranchId) setSelectedOriginBranchId(myBranchId);
         }

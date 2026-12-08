@@ -205,13 +205,13 @@ describe('validation: jobs schemas', () => {
 });
 
 describe('validation: users, branches, suppliers, invoices schemas', () => {
-  it('createUserSchema บังคับ branchId สำหรับ BRANCH และ supplierId สำหรับ SUPPLIER', () => {
+  it('createUserSchema บังคับ branchId สำหรับ ADMIN (แอดมินสาขา) และ supplierId สำหรับ SUPPLIER', () => {
     expect(
       createUserSchema.safeParse({
         username: 'branch01',
         password: 'Password1',
         displayName: 'สมชาย',
-        role: 'BRANCH',
+        role: 'ADMIN',
         branchId: 'br-1',
       }).success
     ).toBe(true);
@@ -221,7 +221,7 @@ describe('validation: users, branches, suppliers, invoices schemas', () => {
         username: 'branch01',
         password: 'Password1',
         displayName: 'สมชาย',
-        role: 'BRANCH',
+        role: 'ADMIN',
         branchId: '',
       }).success
     ).toBe(false);
@@ -236,7 +236,7 @@ describe('validation: users, branches, suppliers, invoices schemas', () => {
       }).success
     ).toBe(false);
 
-    expect(updateUserSchema.safeParse({ displayName: 'ชื่อใหม่', role: 'ADMIN' }).success).toBe(true);
+    expect(updateUserSchema.safeParse({ displayName: 'ชื่อใหม่', role: 'GM' }).success).toBe(true);
     expect(updateUserSchema.safeParse({ displayName: '' }).success).toBe(false);
   });
 

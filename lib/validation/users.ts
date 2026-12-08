@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { optionalString, optionalTrimmedId } from './parse-body';
 
-export const USER_ROLES = ['MASTER', 'ADMIN', 'BRANCH', 'SUPPLIER'] as const;
+export const USER_ROLES = ['MASTER', 'GM', 'ADMIN', 'SUPPLIER'] as const;
 
 // ─── POST /api/users ─────────────────────────────────────────────────────────
 
@@ -31,11 +31,11 @@ export const createUserSchema = z
     supplierId: optionalTrimmedId(100),
   })
   .superRefine((data, ctx) => {
-    if (data.role === 'BRANCH' && !data.branchId) {
+    if (data.role === 'ADMIN' && !data.branchId) {
       ctx.addIssue({
         code: 'custom',
         path: ['branchId'],
-        message: 'ผู้ใช้งานระดับสาขาจำเป็นต้องระบุสาขา',
+        message: 'ผู้ใช้งานแอดมินสาขาจำเป็นต้องระบุสาขา',
       });
     }
     if (data.role === 'SUPPLIER' && !data.supplierId) {

@@ -6,15 +6,15 @@ import { createBranchSchema, parseBody } from '@/lib/validation';
 
 // GET: ดึงรายการสาขาพร้อมสถิติภายใน (เฉพาะพนักงานภายใน — ไม่อนุญาต SUPPLIER)
 export async function GET(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN', 'BRANCH']);
+  const auth = await requireAuth(request, ['MASTER', 'GM', 'ADMIN']);
   if (auth.response) return auth.response;
   const { user } = auth;
 
   try {
     const whereClause =
-      user.role === 'BRANCH'
+      user.role === 'ADMIN'
         ? { id: user.branchId || '__none__' }
-        : user.role === 'ADMIN' && user.companyId
+        : user.role === 'GM' && user.companyId
         ? { companyId: user.companyId }
         : {};
 
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
     const activeJobs = await prisma.job.findMany({
       where: {
         status: { in: ['PENDING_SUPPLIER', 'IN_PROGRESS', 'WAITING_APPROVAL'] },
-        ...(user.role === 'BRANCH'
+        ...(user.role === 'ADMIN'
           ? user.branchId
             ? {
                 OR: [
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
                 ],
               }
             : { id: '__none__' }
-          : user.role === 'ADMIN' && user.companyId
+          : user.role === 'GM' && user.companyId
           ? { companyId: user.companyId }
           : {}),
       },
@@ -94,7 +94,7 @@ export async function GET(request: NextRequest) {
 
 // POST: เพิ่มสาขาใหม่
 export async function POST(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN']);
+  const auth = await requireAuth(request, ['MASTER', 'GM']);
   if (auth.response) return auth.response;
   const { user } = auth;
 
@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
     if (parsed.response) return parsed.response;
     const { companyId, code, name, phone, address, latitude, longitude } = parsed.data;
 
-    if (user.role === 'ADMIN' && user.companyId && user.companyId !== companyId) {
+    if (user.role === 'GM' && user.companyId && user.companyId !== companyId) {
       return NextResponse.json({ error: 'คุณไม่มีสิทธิ์เพิ่มสาขาให้บริษัทอื่น' }, { status: 403 });
     }
 

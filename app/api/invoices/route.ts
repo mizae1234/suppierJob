@@ -79,14 +79,14 @@ export async function GET(request: NextRequest) {
     // ─── Enforce Tenant & Role Isolation ─────────────────
     if (user.role === 'SUPPLIER') {
       where.supplierId = user.supplierId || 'none';
-    } else if (user.role === 'ADMIN') {
+    } else if (user.role === 'GM') {
       if (user.companyId) {
         where.companyId = user.companyId;
       } else if (companyId) {
         where.companyId = companyId;
       }
       if (supplierId) where.supplierId = supplierId;
-    } else if (user.role === 'BRANCH') {
+    } else if (user.role === 'ADMIN') {
       if (user.companyId) where.companyId = user.companyId;
     } else {
       // MASTER can filter freely
@@ -153,7 +153,7 @@ export async function GET(request: NextRequest) {
 
 // POST: สร้าง Invoice ใหม่ พร้อมเปิด D365 PO แบบ Fail-closed (1 ใบงาน = 1 PO) และป้องกัน Race Condition & Double Invoicing
 export async function POST(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'SUPPLIER', 'ADMIN']);
+  const auth = await requireAuth(request, ['MASTER', 'SUPPLIER', 'GM']);
   if (auth.response) return auth.response;
   const { user } = auth;
 
@@ -171,7 +171,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (user.role === 'ADMIN' && user.companyId && user.companyId !== companyId) {
+    if (user.role === 'GM' && user.companyId && user.companyId !== companyId) {
       return NextResponse.json(
         { error: 'คุณไม่มีสิทธิ์ออกบิลให้บริษัทอื่น' },
         { status: 403 }

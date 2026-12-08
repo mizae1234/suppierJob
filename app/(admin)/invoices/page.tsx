@@ -134,7 +134,7 @@ export default function InvoiceManagementPage() {
   };
 
   const canEditVendorInvoice =
-    currentRole === 'MASTER' || currentRole === 'ADMIN' || currentRole === 'SUPPLIER';
+    currentRole === 'MASTER' || currentRole === 'GM' || currentRole === 'SUPPLIER';
   const showTrackingSection =
     statusTab === 'PENDING_UPDATE' ||
     statusTab === 'UPDATED' ||

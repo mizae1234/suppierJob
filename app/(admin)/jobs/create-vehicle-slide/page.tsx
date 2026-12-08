@@ -102,7 +102,7 @@ export default function CreateVehicleSlidePage() {
   const originBranchObj = branches.find((b) => b.id === selectedOriginBranchId);
 
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>('');
-  const canEditBranchPin = currentRole === 'ADMIN' || currentRole === 'MASTER';
+  const canEditBranchPin = currentRole === 'GM' || currentRole === 'MASTER';
 
   // Auto-fill requester from logged-in user
   const autoName =

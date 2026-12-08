@@ -15,8 +15,8 @@ export async function POST(
   if (auth.response) return auth.response;
   const { user } = auth;
 
-  // เฉพาะ ADMIN หรือ MASTER เท่านั้นที่สามารถสั่งส่งโอนคลังใหม่ได้
-  if (user.role !== 'ADMIN' && user.role !== 'MASTER') {
+  // เฉพาะ GM หรือ MASTER เท่านั้นที่สามารถสั่งส่งโอนคลังใหม่ได้
+  if (user.role !== 'GM' && user.role !== 'MASTER') {
     return NextResponse.json({ error: 'ไม่มีสิทธิ์ดำเนินการ' }, { status: 403 });
   }
 

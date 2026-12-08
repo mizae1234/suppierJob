@@ -35,7 +35,7 @@ export default function OverviewTab({
       {/* Hero Banner: Total Expense */}
       <div className="p-5 md:p-6 rounded-3xl bg-gradient-to-br from-[#0f5238] to-[#1a7a56] text-white shadow-md">
         <span className="text-xs font-medium text-emerald-200 uppercase tracking-wider">
-          {currentRole === 'BRANCH'
+          {currentRole === 'ADMIN'
             ? `ค่าบริการตรวจรับแล้วทั้งหมด (${activeBranch?.name || 'สาขาของคุณ'})`
             : `ค่าบริการตรวจรับแล้วทั้งหมด (${companyFilter === 'ALL' ? 'ทุกบริษัท' : companyFilter})`}
         </span>
@@ -43,13 +43,13 @@ export default function OverviewTab({
           ฿{expense.totalExpense.toLocaleString()}
         </div>
         <p className="text-xs text-emerald-100/70 mt-1">
-          {currentRole === 'BRANCH'
+          {currentRole === 'ADMIN'
             ? `คำนวณจากงานสถานะ Approved และ Invoiced ทั้งหมดของสาขา ${activeBranch?.name || ''}`
             : 'คำนวณจากงานสถานะ Approved และ Invoiced ทั้งหมดในระบบ'}
         </p>
 
-        {/* Split bar: For BRANCH -> Wash vs Slide; For ADMIN/MASTER -> EV7 vs GI */}
-        {currentRole === 'BRANCH' ? (
+        {/* Split bar: For ADMIN (แอดมินสาขา) -> Wash vs Slide; For GM/MASTER -> EV7 vs GI */}
+        {currentRole === 'ADMIN' ? (
           <div className="mt-5 pt-4 border-t border-white/10">
             <div className="flex items-center gap-2">
               <div className="flex-1 h-2 rounded-full bg-white/20 overflow-hidden flex">

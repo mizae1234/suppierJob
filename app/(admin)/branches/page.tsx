@@ -50,8 +50,8 @@ export default function BranchManagementPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   const isBranchUser =
-    currentRole === 'BRANCH' ||
-    user?.role === 'BRANCH' ||
+    currentRole === 'ADMIN' ||
+    user?.role === 'ADMIN' ||
     Boolean(user?.branchId) ||
     currentCompany === 'EV7' ||
     user?.companyCode === 'EV7' ||

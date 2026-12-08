@@ -30,7 +30,7 @@ describe('state-machine: validateJobStatusTransition', () => {
 
   it('ปฏิเสธสถานะปัจจุบันที่ไม่ถูกต้องด้วย 409', () => {
     const res = validateJobStatusTransition({
-      role: 'BRANCH',
+      role: 'ADMIN',
       from: 'BOGUS',
       to: 'CANCELLED',
     });
@@ -87,8 +87,8 @@ describe('state-machine: validateJobStatusTransition', () => {
     });
   });
 
-  describe('บทบาทผู้ตรวจรับ (BRANCH / ADMIN / MASTER)', () => {
-    const reviewerRoles: UserRole[] = ['BRANCH', 'ADMIN', 'MASTER'];
+  describe('บทบาทผู้ตรวจรับ (ADMIN / GM / MASTER)', () => {
+    const reviewerRoles: UserRole[] = ['ADMIN', 'GM', 'MASTER'];
 
     it.each(reviewerRoles)('%s อนุมัติ/ตีกลับ/ยกเลิกงานที่รอตรวจรับได้', (role) => {
       for (const to of ['APPROVED', 'REJECTED', 'CANCELLED'] as const) {
@@ -113,7 +113,7 @@ describe('state-machine: validateJobStatusTransition', () => {
 
     it('อนุมัติซ้ำงานที่ APPROVED แล้วคืน 409 พร้อมชื่อผู้อนุมัติ', () => {
       const res = validateJobStatusTransition({
-        role: 'BRANCH',
+        role: 'ADMIN',
         from: 'APPROVED',
         to: 'APPROVED',
         approvedBy: 'สาขามีนบุรี',
@@ -155,7 +155,7 @@ describe('state-machine: validateItemStatusTransition', () => {
 
   it('ปฏิเสธสถานะ item ที่ไม่รู้จักด้วย 400', () => {
     const res = validateItemStatusTransition({
-      role: 'BRANCH',
+      role: 'ADMIN',
       jobStatus: 'IN_PROGRESS',
       from: 'COMPLETED',
       to: 'WRONG',
@@ -215,8 +215,8 @@ describe('state-machine: validateItemStatusTransition', () => {
     if (!forbidApprove.ok) expect(forbidApprove.status).toBe(403);
   });
 
-  it('ผู้ตรวจรับ (BRANCH / ADMIN / MASTER) อนุมัติ/ตีกลับ/ยกเลิกได้ แต่ห้ามส่งงาน COMPLETED (403)', () => {
-    for (const role of ['BRANCH', 'ADMIN', 'MASTER'] as const) {
+  it('ผู้ตรวจรับ (ADMIN / GM / MASTER) อนุมัติ/ตีกลับ/ยกเลิกได้ แต่ห้ามส่งงาน COMPLETED (403)', () => {
+    for (const role of ['ADMIN', 'GM', 'MASTER'] as const) {
       expect(
         validateItemStatusTransition({
           role,
@@ -255,7 +255,7 @@ describe('state-machine: validateItemStatusTransition', () => {
 
   it('ห้ามเปลี่ยนสถานะ item ที่ APPROVED หรือ CANCELLED ไปแล้ว (409)', () => {
     const reApprove = validateItemStatusTransition({
-      role: 'BRANCH',
+      role: 'ADMIN',
       jobStatus: 'IN_PROGRESS',
       from: 'APPROVED',
       to: 'APPROVED',
@@ -264,7 +264,7 @@ describe('state-machine: validateItemStatusTransition', () => {
     if (!reApprove.ok) expect(reApprove.status).toBe(409);
 
     const reCancel = validateItemStatusTransition({
-      role: 'BRANCH',
+      role: 'ADMIN',
       jobStatus: 'IN_PROGRESS',
       from: 'CANCELLED',
       to: 'CANCELLED',

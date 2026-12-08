@@ -157,7 +157,7 @@ export function scopeJobsByBranch(
   currentRole: UserRole,
   currentBranchId?: string
 ): Job[] {
-  if (currentRole === 'BRANCH' && currentBranchId) {
+  if (currentRole === 'ADMIN' && currentBranchId) {
     return jobs.filter(
       j =>
         j.branchId === currentBranchId ||
@@ -168,13 +168,13 @@ export function scopeJobsByBranch(
   return jobs;
 }
 
-/** กรองรายการงานตามบริษัทที่เลือก (เฉพาะ ADMIN / MASTER) */
+/** กรองรายการงานตามบริษัทที่เลือก (เฉพาะ GM / MASTER) */
 export function filterJobsByCompany(
   baseJobs: Job[],
   companyFilter: CompanyFilter,
   currentRole: UserRole
 ): Job[] {
-  if (currentRole === 'BRANCH' || companyFilter === 'ALL') return baseJobs;
+  if (currentRole === 'ADMIN' || companyFilter === 'ALL') return baseJobs;
   return baseJobs.filter(j => j.companyCode === companyFilter);
 }
 
@@ -508,7 +508,7 @@ export function filterSlideReportJobs(
   return slideJobs.filter(j => {
     if (status !== 'ALL' && j.status !== status) return false;
 
-    if (currentRole === 'BRANCH' && currentBranchId) {
+    if (currentRole === 'ADMIN' && currentBranchId) {
       const isOutbound = j.pickupBranchId === currentBranchId;
       const isInbound = j.destBranchId === currentBranchId;
       if (direction === 'OUTBOUND' && !isOutbound) return false;

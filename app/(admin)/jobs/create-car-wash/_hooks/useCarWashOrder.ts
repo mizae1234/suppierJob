@@ -127,11 +127,11 @@ export function useCarWashOrder() {
     return filtered.length > 0 ? filtered : branches;
   }, [branches, companies, currentCompany]);
 
-  // Branch selection — Admin/Master pick from available branches, Branch role uses their own
+  // Branch selection — GM/Master pick from available branches, Admin (แอดมินสาขา) uses their own
   const authUserBranchId = authUser?.branchId;
   const selectedBranchId = useMemo(() => {
     if (branches.length === 0) return currentBranchId || '';
-    if (currentRole === 'BRANCH') {
+    if (currentRole === 'ADMIN') {
       return (
         (currentBranchId && branches.find(b => b.id === currentBranchId)?.id) ||
         (authUserBranchId && branches.find(b => b.id === authUserBranchId)?.id) ||
@@ -146,11 +146,11 @@ export function useCarWashOrder() {
     return availableBranches[0]?.id || branches[0]?.id || '';
   }, [branches, availableBranches, currentRole, currentBranchId, authUserBranchId]);
 
-  // Clear selected items when active branch changes (non-BRANCH roles)
+  // Clear selected items when active branch changes (non-ADMIN branch roles)
   const [prevBranchId, setPrevBranchId] = useState<string>(selectedBranchId);
   if (prevBranchId !== selectedBranchId) {
     setPrevBranchId(selectedBranchId);
-    if (currentRole !== 'BRANCH' && selectedItems.length > 0) {
+    if (currentRole !== 'ADMIN' && selectedItems.length > 0) {
       setSelectedItems([]);
     }
   }

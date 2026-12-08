@@ -54,14 +54,14 @@ export const Sidebar: React.FC = () => {
       href: '/jobs/create-car-wash',
       icon: Sparkles,
       badge: null,
-      roleVisibility: ['MASTER', 'ADMIN', 'BRANCH'],
+      roleVisibility: ['MASTER', 'GM', 'ADMIN'],
     },
     {
       label: 'ขอรถสไลด์ (Slide)',
       href: '/jobs/create-vehicle-slide',
       icon: Truck,
       badge: null,
-      roleVisibility: ['MASTER', 'ADMIN', 'BRANCH'],
+      roleVisibility: ['MASTER', 'GM', 'ADMIN'],
     },
     {
       label: 'รอตรวจรับงาน (Approval)',
@@ -81,7 +81,7 @@ export const Sidebar: React.FC = () => {
       href: '/branches',
       icon: Building2,
       badge: null,
-      roleVisibility: ['MASTER', 'ADMIN', 'BRANCH'],
+      roleVisibility: ['MASTER', 'GM', 'ADMIN'],
     },
     {
       label: 'จัดการ Supplier',

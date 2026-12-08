@@ -50,7 +50,7 @@ export default function SlideKpiCards({ currentRole, analytics }: SlideKpiCardsP
           <span className="text-xs font-normal text-gray-400">เจ้า</span>
         </p>
         <div className="mt-2 text-[10px] text-blue-700 font-medium">
-          {currentRole === 'BRANCH'
+          {currentRole === 'ADMIN'
             ? `ให้บริการสาขานี้ ${analytics.slideJobs.length} เที่ยว`
             : `ให้บริการรวม ${analytics.slideJobs.length} เที่ยว`}
         </div>

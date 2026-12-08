@@ -93,8 +93,8 @@ const ACTION_CONFIG: Record<string, { label: string; icon: React.ElementType; co
 
 const ROLE_BADGE: Record<string, { label: string; className: string }> = {
   MASTER: { label: 'Master', className: 'bg-violet-100 text-violet-700 border-violet-200' },
-  ADMIN: { label: 'Admin', className: 'bg-blue-100 text-blue-700 border-blue-200' },
-  BRANCH: { label: 'Branch', className: 'bg-amber-100 text-amber-700 border-amber-200' },
+  GM: { label: 'GM', className: 'bg-blue-100 text-blue-700 border-blue-200' },
+  ADMIN: { label: 'Admin', className: 'bg-amber-100 text-amber-700 border-amber-200' },
   SUPPLIER: { label: 'Supplier', className: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
 };
 
@@ -250,8 +250,8 @@ export default function AuditLogsPage() {
   const roleDropdownOptions: DropdownOption[] = useMemo(() => [
     { value: '', label: 'ทั้งหมด', icon: Shield },
     { value: 'MASTER', label: 'Master (สูงสุด)', dot: '#8b5cf6', badge: 'Master', badgeClass: 'bg-violet-100 text-violet-700' },
-    { value: 'ADMIN', label: 'Admin (บริษัท)', dot: '#3b82f6', badge: 'Admin', badgeClass: 'bg-blue-100 text-blue-700' },
-    { value: 'BRANCH', label: 'Branch (สาขา)', dot: '#f59e0b', badge: 'Branch', badgeClass: 'bg-amber-100 text-amber-700' },
+    { value: 'GM', label: 'GM (ผู้จัดการทั่วไป)', dot: '#3b82f6', badge: 'GM', badgeClass: 'bg-blue-100 text-blue-700' },
+    { value: 'ADMIN', label: 'Admin (แอดมินสาขา)', dot: '#f59e0b', badge: 'Admin', badgeClass: 'bg-amber-100 text-amber-700' },
     { value: 'SUPPLIER', label: 'Supplier (คู่ค้า)', dot: '#10b981', badge: 'Supplier', badgeClass: 'bg-emerald-100 text-emerald-700' },
   ], []);
 

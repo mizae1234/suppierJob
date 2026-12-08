@@ -253,7 +253,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const userBranchId = user?.branchId;
   const userSupplierId = user?.supplierId;
 
-  const [currentRole, setCurrentRole] = useState<UserRole>('ADMIN');
+  const [currentRole, setCurrentRole] = useState<UserRole>('GM');
   const [currentCompany, setCurrentCompany] = useState<'ALL' | CompanyCode>('ALL');
   const [currentBranchId, setCurrentBranchId] = useState<string>('');
   const [currentSupplierIdState, setCurrentSupplierIdState] = useState<string>('');
@@ -522,13 +522,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   if (prevAuthSyncKey !== authSyncKey) {
     setPrevAuthSyncKey(authSyncKey);
     if (!isAuthenticated || !userId) {
-      setCurrentRole('ADMIN');
+      setCurrentRole('GM');
       setCurrentCompany('ALL');
       setCurrentBranchId('');
       setCurrentSupplierIdState('');
       setJobsTruncated(false);
     } else {
-      setCurrentRole((userRole || 'ADMIN') as UserRole);
+      setCurrentRole((userRole || 'GM') as UserRole);
       setCurrentBranchId(userBranchId || '');
       setCurrentSupplierIdState(userSupplierId || '');
 
@@ -536,8 +536,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (userRole === 'MASTER') {
         // Master can see everything, allow switching companies
         setCurrentCompany(selectedCompany || 'ALL');
-      } else if (userRole === 'ADMIN') {
-        // Admin is locked to their company
+      } else if (userRole === 'GM') {
+        // GM is locked to their company
         if (userCompanyCode) {
           setCurrentCompany(userCompanyCode as CompanyCode);
         } else {
@@ -570,8 +570,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // ─── Filtered data ──────────────────────────────
   const filteredJobs = useMemo(() => jobs.filter(job => {
-    if (currentRole === 'BRANCH') {
-      // Branch user sees all jobs involving their branch (requester, origin, or destination)
+    if (currentRole === 'ADMIN') {
+      // Branch admin sees all jobs involving their branch (requester, origin, or destination)
       // regardless of company code (e.g. EV7 transfers car to GI-อยุธยา)
       return job.branchId === currentBranchId || job.pickupBranchId === currentBranchId || job.destBranchId === currentBranchId;
     }
@@ -594,7 +594,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const filteredVehicles = useMemo(() => vehicles.filter(v => {
     if (currentCompany !== 'ALL' && v.companyCode !== currentCompany) return false;
     if (currentRole === 'MASTER' && currentBranchId) return v.currentBranchId === currentBranchId;
-    if (currentRole === 'BRANCH') return v.currentBranchId === currentBranchId;
+    if (currentRole === 'ADMIN') return v.currentBranchId === currentBranchId;
     return true;
   }), [vehicles, currentCompany, currentRole, currentBranchId]);
 
@@ -1020,7 +1020,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setJobs([]);
     setVehicles([]);
     setInvoices([]);
-    setCurrentRole('ADMIN');
+    setCurrentRole('GM');
     setCurrentCompany('ALL');
     setCurrentBranchId('');
     setCurrentSupplierId('');

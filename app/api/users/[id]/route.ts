@@ -83,8 +83,8 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     // Role-specific validation
     const targetRole = role || existingUser.role;
-    if (targetRole === 'BRANCH' && !branchId && !existingUser.branchId) {
-      return NextResponse.json({ error: 'ผู้ใช้งานระดับสาขาจำเป็นต้องระบุสาขา' }, { status: 400 });
+    if (targetRole === 'ADMIN' && !branchId && !existingUser.branchId) {
+      return NextResponse.json({ error: 'ผู้ใช้งานแอดมินสาขาจำเป็นต้องระบุสาขา' }, { status: 400 });
     }
     if (targetRole === 'SUPPLIER' && !supplierId && !existingUser.supplierId) {
       return NextResponse.json({ error: 'ผู้ใช้งานคู่ค้าจำเป็นต้องระบุ Supplier' }, { status: 400 });
@@ -100,7 +100,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         phone: phone !== undefined ? (phone?.trim() || null) : existingUser.phone,
         role: targetRole,
         companyId: targetRole === 'MASTER' ? null : (companyId !== undefined ? (companyId || null) : existingUser.companyId),
-        branchId: targetRole === 'BRANCH' ? (branchId || null) : null,
+        branchId: targetRole === 'ADMIN' ? (branchId || null) : null,
         supplierId: targetRole === 'SUPPLIER' ? (supplierId || null) : null,
       },
       select: {

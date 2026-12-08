@@ -38,7 +38,7 @@ export async function GET(
       return NextResponse.json({ error: 'ไม่พบข้อมูลใบสั่งงาน' }, { status: 404 });
     }
 
-    const isAdminOrMaster = user.role === 'ADMIN' || user.role === 'MASTER';
+    const isAdminOrMaster = user.role === 'GM' || user.role === 'MASTER';
     const logs = await prisma.d365GrLog.findMany({
       where: { jobId: id },
       orderBy: { createdAt: 'desc' },
@@ -65,12 +65,12 @@ export async function GET(
   }
 }
 
-// POST: ส่งรับสินค้า (GR) ซ้ำ — เฉพาะ ADMIN / MASTER เมื่อสถานะ FAILED หรือ UNKNOWN (ต้องยืนยัน)
+// POST: ส่งรับสินค้า (GR) ซ้ำ — เฉพาะ GM / MASTER เมื่อสถานะ FAILED หรือ UNKNOWN (ต้องยืนยัน)
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAuth(request, ['ADMIN', 'MASTER']);
+  const auth = await requireAuth(request, ['GM', 'MASTER']);
   if (auth.response) return auth.response;
   const { user } = auth;
 

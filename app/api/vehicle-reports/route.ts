@@ -28,14 +28,14 @@ export async function GET(request: NextRequest) {
     // Role isolation
     if (user.role === 'SUPPLIER') {
       jobWhere.supplierId = user.supplierId || 'none';
-    } else if (user.role === 'ADMIN' && user.companyId) {
+    } else if (user.role === 'GM' && user.companyId) {
       jobWhere.companyId = user.companyId;
-    } else if (user.role === 'BRANCH' && user.companyId) {
+    } else if (user.role === 'ADMIN' && user.companyId) {
       jobWhere.companyId = user.companyId;
     }
 
     // Filters — ห้ามทับค่าที่จำกัดตาม role (กัน IDOR)
-    const canPickCompany = user.role === 'MASTER' || (user.role === 'ADMIN' && !user.companyId);
+    const canPickCompany = user.role === 'MASTER' || (user.role === 'GM' && !user.companyId);
     const canPickSupplier = user.role !== 'SUPPLIER';
     if (companyId && canPickCompany) jobWhere.companyId = companyId;
     if (supplierId && canPickSupplier) jobWhere.supplierId = supplierId;

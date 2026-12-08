@@ -85,8 +85,8 @@ export async function getSessionUser(request: NextRequest): Promise<SessionUser 
     state.role !== user.role ||
     state.supplierId !== user.supplierId ||
     state.branchId !== user.branchId ||
-    // BRANCH users derive companyId from their branch, so only compare for other roles
-    (user.role !== 'BRANCH' && state.companyId !== user.companyId)
+    // ADMIN (แอดมินสาขา) users derive companyId from their branch, so only compare for other roles
+    (user.role !== 'ADMIN' && state.companyId !== user.companyId)
   ) {
     return null;
   }
@@ -103,7 +103,7 @@ type AuthResult =
  */
 export async function requireAuth(
   request: NextRequest,
-  allowedRoles?: Array<'MASTER' | 'ADMIN' | 'BRANCH' | 'SUPPLIER'>
+  allowedRoles?: Array<'MASTER' | 'GM' | 'ADMIN' | 'SUPPLIER'>
 ): Promise<AuthResult> {
   let user: SessionUser | null;
   try {

@@ -62,8 +62,8 @@ export async function GET(request: NextRequest) {
     if (user.role === 'SUPPLIER') {
       // Supplier must only see their own jobs
       where.supplierId = user.supplierId || 'none';
-    } else if (user.role === 'BRANCH') {
-      // Branch user can see all jobs involving their branch (as requester, pickup branch, or destination)
+    } else if (user.role === 'ADMIN') {
+      // Branch admin can see all jobs involving their branch (as requester, pickup branch, or destination)
       // Note: do NOT constrain by companyId so cross-company slide jobs (e.g. EV7 -> GI) are visible
       if (user.branchId) {
         where.OR = [
@@ -73,11 +73,11 @@ export async function GET(request: NextRequest) {
           { requestedById: user.id },
         ];
       } else {
-        // กรณีผู้ใช้ BRANCH ไม่ได้ผูกสาขา → จำกัดให้เห็นเฉพาะงานของบริษัทตนเอง (หากไม่มี companyId ให้ไม่คืนข้อมูล)
+        // กรณีผู้ใช้ ADMIN (แอดมินสาขา) ไม่ได้ผูกสาขา → จำกัดให้เห็นเฉพาะงานของบริษัทตนเอง (หากไม่มี companyId ให้ไม่คืนข้อมูล)
         where.companyId = user.companyId || '__none__';
       }
-    } else if (user.role === 'ADMIN') {
-      // Admin is constrained to their assigned company if present
+    } else if (user.role === 'GM') {
+      // GM is constrained to their assigned company if present
       if (user.companyId) {
         where.companyId = user.companyId;
       } else if (companyId) {
@@ -89,7 +89,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Additional query filters (if allowed)
-    if (branchId && user.role !== 'BRANCH') {
+    if (branchId && user.role !== 'ADMIN') {
       where.OR = [
         { branchId },
         { pickupBranchId: branchId },
@@ -202,7 +202,7 @@ export async function GET(request: NextRequest) {
 
 // POST: สร้าง Job ใหม่ (Car Wash / Vehicle Slide)
 export async function POST(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN', 'BRANCH']);
+  const auth = await requireAuth(request, ['MASTER', 'GM', 'ADMIN']);
   if (auth.response) return auth.response;
   const { user } = auth;
 
@@ -378,14 +378,14 @@ export async function POST(request: NextRequest) {
     }
 
     // Role-specific company validation (งานรถสไลด์อนุญาตให้สั่งข้ามสาขา/บริษัทในเครือได้ โดย PO จะเปิดในนามสาขาเจ้าของรถ)
-    if (user.role === 'ADMIN' && body.jobType !== 'VEHICLE_SLIDE' && user.companyId && user.companyId !== companyId) {
+    if (user.role === 'GM' && body.jobType !== 'VEHICLE_SLIDE' && user.companyId && user.companyId !== companyId) {
       return NextResponse.json(
         { error: 'คุณไม่มีสิทธิ์สร้างงานให้บริษัทอื่น' },
         { status: 403 }
       );
     }
 
-    if (user.role === 'BRANCH') {
+    if (user.role === 'ADMIN') {
       if (body.jobType === 'VEHICLE_SLIDE') {
         // originBranchId เป็น legacy alias — คงไว้รองรับ 1 release ก่อนตัดออก
         const origId = body.pickupBranchId || body.originBranchId || body.branchId;
@@ -476,9 +476,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // ─── Option A (Strict with Emergency Fallback): ยืนยันเลข SI กับ D365 getInvoiceBySerial สำหรับสิทธิ์ BRANCH ───
-    // (MASTER / ADMIN สามารถ override คีย์มือได้ และหาก D365 ล่ม/Timeout จะ fallback ให้สั่งงานได้ตามปกติ)
-    if (!isServiceWash && siByVin.size > 0 && user.role === 'BRANCH' && isD365Configured()) {
+    // ─── Option A (Strict with Emergency Fallback): ยืนยันเลข SI กับ D365 getInvoiceBySerial สำหรับสิทธิ์ ADMIN (แอดมินสาขา) ───
+    // (MASTER / GM สามารถ override คีย์มือได้ และหาก D365 ล่ม/Timeout จะ fallback ให้สั่งงานได้ตามปกติ)
+    if (!isServiceWash && siByVin.size > 0 && user.role === 'ADMIN' && isD365Configured()) {
       const allBranchCodes = (
         await prisma.branch.findMany({ select: { code: true }, orderBy: { code: 'asc' } })
       )

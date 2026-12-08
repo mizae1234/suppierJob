@@ -123,7 +123,7 @@ export default function SupplierInvoicesPage() {
   const theme = useTheme();
 
   const isMaster = user?.role === 'MASTER';
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = user?.role === 'GM';
   const isSupplierUser = user?.role === 'SUPPLIER';
 
   const isAll = !isSupplierUser && (isMaster || isAdmin) && (!activeSupplier || currentSupplierId === 'ALL');

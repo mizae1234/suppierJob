@@ -206,8 +206,8 @@ export const Header: React.FC = () => {
             const isActive = currentRole === role;
             const labels: Record<string, string> = {
               MASTER: 'Master',
-              ADMIN: 'Admin ส่วนกลาง',
-              BRANCH: 'สาขา (Branch)',
+              GM: 'GM ส่วนกลาง',
+              ADMIN: 'แอดมินสาขา (Admin)',
               SUPPLIER: 'Supplier คู่ค้า',
             };
             return (
@@ -333,11 +333,11 @@ export const Header: React.FC = () => {
             className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-white shadow-xs font-semibold text-xs transition-colors duration-300 shrink-0"
             style={{ background: `linear-gradient(135deg, ${theme.primary}, ${theme.primaryLight})` }}
           >
-            {user?.displayName?.charAt(0)?.toUpperCase() || (currentRole === 'MASTER' ? 'M' : currentRole === 'ADMIN' ? 'AD' : currentRole === 'BRANCH' ? 'BR' : 'SP')}
+            {user?.displayName?.charAt(0)?.toUpperCase() || (currentRole === 'MASTER' ? 'M' : currentRole === 'GM' ? 'GM' : currentRole === 'ADMIN' ? 'AD' : 'SP')}
           </div>
           <div className="hidden xl:block text-left">
             <p className="text-xs font-bold text-gray-900 leading-tight">
-              {user?.displayName || (currentRole === 'MASTER' ? 'Master' : currentRole === 'ADMIN' ? 'ผู้ดูแลระบบ' : currentRole === 'BRANCH' ? 'เจ้าหน้าที่สาขา' : 'คู่ค้า Supplier')}
+              {user?.displayName || (currentRole === 'MASTER' ? 'Master' : currentRole === 'GM' ? 'ผู้จัดการทั่วไป (GM)' : currentRole === 'ADMIN' ? 'แอดมินสาขา' : 'คู่ค้า Supplier')}
             </p>
             <p className="text-[11px] text-gray-500">
               {user?.username || (currentCompany === 'ALL' ? 'EV7 & GI' : currentCompany)}

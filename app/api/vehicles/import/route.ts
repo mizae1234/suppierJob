@@ -67,12 +67,12 @@ export async function POST(request: NextRequest) {
     let effectiveDefaultCompanyId = defaultCompanyId || allCompanies[0]?.id;
     let effectiveDefaultBranchId = defaultBranchId || allBranches[0]?.id;
 
-    const isBranchUser = user.role === 'BRANCH' || Boolean(user.branchId);
+    const isBranchUser = user.role === 'ADMIN' || Boolean(user.branchId);
 
     if (isBranchUser) {
       if (user.companyId) effectiveDefaultCompanyId = user.companyId;
       if (user.branchId) effectiveDefaultBranchId = user.branchId;
-    } else if (user.role === 'ADMIN' && user.companyId) {
+    } else if (user.role === 'GM' && user.companyId) {
       effectiveDefaultCompanyId = user.companyId;
     }
 
@@ -130,12 +130,12 @@ export async function POST(request: NextRequest) {
         targetCompanyId = user.companyId || effectiveDefaultCompanyId;
         targetBranchId = user.branchId || effectiveDefaultBranchId;
       } else {
-        // Master / Admin resolution
+        // Master / GM resolution
         if (item.companyCode) {
           const matchedComp = allCompanies.find(c => c.code.toLowerCase() === item.companyCode?.trim().toLowerCase());
           if (matchedComp) {
-            if (user.role === 'ADMIN' && user.companyId && user.companyId !== matchedComp.id) {
-              // ADMIN cannot import to other company
+            if (user.role === 'GM' && user.companyId && user.companyId !== matchedComp.id) {
+              // GM cannot import to other company
             } else {
               targetCompanyId = matchedComp.id;
             }
@@ -195,7 +195,7 @@ export async function POST(request: NextRequest) {
         if (user.branchId) return existing.currentBranchId === user.branchId;
         return !!user.companyId && existing.companyId === user.companyId;
       }
-      if (user.role === 'ADMIN') return !user.companyId || existing.companyId === user.companyId;
+      if (user.role === 'GM') return !user.companyId || existing.companyId === user.companyId;
       return false;
     };
 

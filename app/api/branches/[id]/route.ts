@@ -9,14 +9,14 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN', 'BRANCH']);
+  const auth = await requireAuth(request, ['MASTER', 'GM', 'ADMIN']);
   if (auth.response) return auth.response;
   const { user } = auth;
 
   try {
     const { id } = await params;
 
-    if (user.role === 'BRANCH' && (!user.branchId || user.branchId !== id)) {
+    if (user.role === 'ADMIN' && (!user.branchId || user.branchId !== id)) {
       return NextResponse.json({ error: 'คุณไม่มีสิทธิ์เข้าถึงสาขานี้' }, { status: 403 });
     }
 
@@ -50,11 +50,11 @@ export async function GET(
       return NextResponse.json({ error: 'ไม่พบข้อมูลสาขานี้' }, { status: 404 });
     }
 
-    if (user.role === 'ADMIN' && user.companyId && user.companyId !== branch.companyId) {
+    if (user.role === 'GM' && user.companyId && user.companyId !== branch.companyId) {
       return NextResponse.json({ error: 'คุณไม่มีสิทธิ์เข้าถึงสาขานี้' }, { status: 403 });
     }
 
-    if (user.role === 'BRANCH' && user.branchId && user.branchId !== branch.id) {
+    if (user.role === 'ADMIN' && user.branchId && user.branchId !== branch.id) {
       return NextResponse.json({ error: 'คุณไม่มีสิทธิ์เข้าถึงสาขานี้' }, { status: 403 });
     }
 
@@ -70,7 +70,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN', 'BRANCH']);
+  const auth = await requireAuth(request, ['MASTER', 'GM', 'ADMIN']);
   if (auth.response) return auth.response;
   const { user } = auth;
 
@@ -89,15 +89,15 @@ export async function PATCH(
       return NextResponse.json({ error: 'ไม่พบสาขานี้' }, { status: 404 });
     }
 
-    if (user.role === 'ADMIN' && user.companyId && user.companyId !== branch.companyId) {
+    if (user.role === 'GM' && user.companyId && user.companyId !== branch.companyId) {
       return NextResponse.json({ error: 'คุณไม่มีสิทธิ์แก้ไขสาขาของบริษัทอื่น' }, { status: 403 });
     }
 
-    if (user.role === 'BRANCH' && user.branchId !== branch.id) {
+    if (user.role === 'ADMIN' && user.branchId !== branch.id) {
       return NextResponse.json({ error: 'คุณสามารถแก้ไขได้เฉพาะสาขาของตนเองเท่านั้น' }, { status: 403 });
     }
 
-    const isBranch = user.role === 'BRANCH';
+    const isBranch = user.role === 'ADMIN';
 
     // If code is changing, check uniqueness across entire system (Globally Unique)
     if (!isBranch && code && code !== branch.code) {

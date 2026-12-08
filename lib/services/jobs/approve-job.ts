@@ -36,7 +36,7 @@ export function resolveApprovedByLabel(
 ): string {
   if (customApprovedBy?.trim()) return customApprovedBy.trim();
   const userBranchLabel =
-    user.branchName || user.branchCode || (user.role === 'ADMIN' ? 'ส่วนกลาง' : '');
+    user.branchName || user.branchCode || (user.role === 'GM' ? 'ส่วนกลาง' : '');
   const userName =
     user.displayName || [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username;
   return userBranchLabel ? `${userBranchLabel} (${userName})` : userName;

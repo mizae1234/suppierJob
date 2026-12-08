@@ -38,7 +38,7 @@ export const SupplierSidebar: React.FC = () => {
   const [isSupplierDropdownOpen, setIsSupplierDropdownOpen] = useState(false);
 
   const isMaster = user?.role === 'MASTER';
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = user?.role === 'GM';
   const isSupplierUser = user?.role === 'SUPPLIER';
 
   // Only Master or Admin can switch supplier to inspect their view. Real supplier users CANNOT switch.

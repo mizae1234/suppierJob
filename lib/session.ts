@@ -11,7 +11,7 @@ export interface SessionUser {
   lastName: string | null;
   position: string | null;
   phone: string | null;
-  role: 'MASTER' | 'ADMIN' | 'BRANCH' | 'SUPPLIER';
+  role: 'MASTER' | 'GM' | 'ADMIN' | 'SUPPLIER';
   companyId: string | null;
   companyCode: string | null;
   branchId: string | null;

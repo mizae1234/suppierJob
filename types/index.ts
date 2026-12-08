@@ -2,7 +2,7 @@ import type { SlidePricingConfigData } from '@/lib/vehicle-slide-rates';
 
 export type CompanyCode = 'EV7' | 'GI';
 
-export type UserRole = 'MASTER' | 'ADMIN' | 'BRANCH' | 'SUPPLIER';
+export type UserRole = 'MASTER' | 'GM' | 'ADMIN' | 'SUPPLIER';
 
 export type JobType = 'CAR_WASH' | 'VEHICLE_SLIDE';
 

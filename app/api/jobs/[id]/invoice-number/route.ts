@@ -17,7 +17,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAuth(request, ['MASTER', 'SUPPLIER', 'ADMIN']);
+  const auth = await requireAuth(request, ['MASTER', 'SUPPLIER', 'GM']);
   if (auth.response) return auth.response;
   const { user } = auth;
 

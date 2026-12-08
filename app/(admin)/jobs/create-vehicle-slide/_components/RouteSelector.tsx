@@ -162,7 +162,7 @@ export default function RouteSelector({
           )}
         </label>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {currentRole === 'ADMIN' || selectedVinsCount === 0 ? (
+          {currentRole === 'GM' || selectedVinsCount === 0 ? (
             <BranchSelect
               branches={branches}
               value={selectedOriginBranchId}

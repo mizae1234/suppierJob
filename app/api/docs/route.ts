@@ -3,9 +3,9 @@ import { requireAuth } from '@/lib/auth';
 
 // GET /api/docs
 // หน้าเว็บแสดงผล Swagger UI แบบ Interactive โดยดึงสเปกจาก /api/openapi.json
-// ต้อง login เป็น MASTER/ADMIN
+// ต้อง login เป็น MASTER/GM
 export async function GET(request: NextRequest) {
-  const auth = await requireAuth(request, ['MASTER', 'ADMIN']);
+  const auth = await requireAuth(request, ['MASTER', 'GM']);
   if (auth.response) return auth.response;
 
   const html = `<!DOCTYPE html>

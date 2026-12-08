@@ -28,12 +28,12 @@ export async function GET(request: NextRequest) {
       orderBy: { name: 'asc' },
     });
 
-    // Mask sensitive financial information if user is not ADMIN/MASTER or the supplier themselves
+    // Mask sensitive financial information if user is not GM/MASTER or the supplier themselves
     const formatted = suppliers.map(s => {
       const isOwnerOrAdmin = 
         user && (
           user.role === 'MASTER' || 
-          user.role === 'ADMIN' || 
+          user.role === 'GM' || 
           (user.role === 'SUPPLIER' && user.supplierId === s.id)
         );
 
