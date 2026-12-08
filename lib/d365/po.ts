@@ -131,6 +131,29 @@ export function formatGmInspectorName(user?: GmInspectorUser | null): string {
 }
 
 /**
+ * ค้นหาชื่อผู้สั่งงานสำหรับส่งในฟิลด์ Admin ของ D365 PO
+ * ใช้ชื่อที่แสดง (displayName) ของผู้สั่งงาน (requestedById) เป็นหลัก และ fallback เป็น job.requestedBy
+ */
+export async function resolvePoAdminName(params: {
+  requestedById?: string | null;
+  requestedBy?: string | null;
+}): Promise<string> {
+  if (params.requestedById) {
+    const requester = await prisma.user.findUnique({
+      where: { id: params.requestedById },
+      select: { displayName: true, firstName: true, lastName: true },
+    });
+    const displayName = (requester?.displayName || '').trim();
+    if (displayName) return displayName.slice(0, 100);
+    const fullName = [(requester?.firstName || '').trim(), (requester?.lastName || '').trim()]
+      .filter(Boolean)
+      .join(' ');
+    if (fullName) return fullName.slice(0, 100);
+  }
+  return (params.requestedBy || '').trim().slice(0, 100);
+}
+
+/**
  * ค้นหาชื่อผู้จัดการทั่วไป (GM) ที่ดูแลสาขาที่เปิด PO เพื่อส่งในฟิลด์ Inspector
  * หาเฉพาะผู้ใช้ role = 'GM' ที่ active และถูกผูกกับสาขานั้น (ผ่าน UserBranch หรือ User.branchId)
  * ไม่ดึงบัญชี GM ระดับบริษัทที่ไม่ได้ผูกสาขา — หากสาขายังไม่มี GM คืนค่าว่าง ""
@@ -633,8 +656,12 @@ export async function sendJobToD365PurchaseOrder(
   const headerRemark =
     job.jobType === 'VEHICLE_SLIDE' ? (job.contactPerson || '').trim().slice(0, 250) : '';
 
+  // ชื่อผู้สั่งงาน (Admin): ใช้ชื่อที่แสดง (displayName) ของผู้สั่งงาน (fallback เป็น job.requestedBy)
   // ชื่อผู้ตรวจสอบ (Inspector): ดึงชื่อ GM ที่ดูแลสาขาที่เปิด PO (ถ้าสาขายังไม่ได้ผูก GM จะส่ง "")
-  const inspectorName = await resolveBranchGmInspector(poBranchId);
+  const [adminName, inspectorName] = await Promise.all([
+    resolvePoAdminName({ requestedById: job.requestedById, requestedBy: job.requestedBy }),
+    resolveBranchGmInspector(poBranchId),
+  ]);
 
   const payload: D365PurchaseOrderPayload = {
     Bank: '',
@@ -651,7 +678,7 @@ export async function sendJobToD365PurchaseOrder(
     SiteId: d365Company,
     VendorAccount: vendorAccount,
     WarehouseId: '',
-    Admin: '',
+    Admin: adminName,
     Buyer: '',
     Inspector: inspectorName,
     Approval: D365_PO_FIXED_APPROVAL,

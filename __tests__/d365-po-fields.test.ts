@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { findFirstMock } = vi.hoisted(() => ({
+const { findFirstMock, findUniqueMock } = vi.hoisted(() => ({
   findFirstMock: vi.fn(),
+  findUniqueMock: vi.fn(),
 }));
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     user: {
       findFirst: findFirstMock,
+      findUnique: findUniqueMock,
     },
   },
 }));
@@ -16,11 +18,13 @@ import {
   D365_PO_FIXED_APPROVAL,
   formatGmInspectorName,
   resolveBranchGmInspector,
+  resolvePoAdminName,
 } from '@/lib/d365/po';
 
-describe('D365 PO Approval & GM Inspector fields', () => {
+describe('D365 PO Admin, Approval & GM Inspector fields', () => {
   beforeEach(() => {
     findFirstMock.mockReset();
+    findUniqueMock.mockReset();
   });
 
   it('keeps fixed Approval name for all branches', () => {
@@ -78,5 +82,30 @@ describe('D365 PO Approval & GM Inspector fields', () => {
     findFirstMock.mockResolvedValue(null);
     expect(await resolveBranchGmInspector('branch-gi04')).toBe('');
     expect(findFirstMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves PO Admin from requester displayName with fallback to job.requestedBy', async () => {
+    findUniqueMock.mockResolvedValue({
+      displayName: ' เจ้าหน้าที่สาขาเชียงใหม่ ',
+      firstName: null,
+      lastName: null,
+    });
+
+    expect(
+      await resolvePoAdminName({
+        requestedById: 'user-chiangmai',
+        requestedBy: 'fallback name',
+      })
+    ).toBe('เจ้าหน้าที่สาขาเชียงใหม่');
+
+    findUniqueMock.mockResolvedValue(null);
+    expect(
+      await resolvePoAdminName({
+        requestedById: 'missing-user',
+        requestedBy: ' เจ้าหน้าที่สาขากาญจนาภิเษก ',
+      })
+    ).toBe('เจ้าหน้าที่สาขากาญจนาภิเษก');
+
+    expect(await resolvePoAdminName({ requestedById: null, requestedBy: null })).toBe('');
   });
 });
