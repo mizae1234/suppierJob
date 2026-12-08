@@ -114,6 +114,44 @@ export { D365_SERVICE_ITEMS, getD365ServiceItem };
 /** ชื่อผู้อนุมัติคงที่ (Approval) สำหรับส่งเปิด PO ไป D365 ทุกสาขา (ไม่กระทบเส้น GR) */
 export const D365_PO_FIXED_APPROVAL = 'นายภาณุเดช เอมจันทรา';
 
+export interface GmInspectorUser {
+  firstName?: string | null;
+  lastName?: string | null;
+  displayName?: string | null;
+}
+
+/** แปลงข้อมูลผู้ใช้ GM เป็นชื่อสำหรับส่งในฟิลด์ Inspector ของ D365 PO */
+export function formatGmInspectorName(user?: GmInspectorUser | null): string {
+  if (!user) return '';
+  const first = (user.firstName || '').trim();
+  const last = (user.lastName || '').trim();
+  const fullName = [first, last].filter(Boolean).join(' ');
+  if (fullName) return fullName.slice(0, 100);
+  return (user.displayName || '').trim().slice(0, 100);
+}
+
+/**
+ * ค้นหาชื่อผู้จัดการทั่วไป (GM) ที่ดูแลสาขาที่เปิด PO เพื่อส่งในฟิลด์ Inspector
+ * หาเฉพาะผู้ใช้ role = 'GM' ที่ active และถูกผูกกับสาขานั้น (ผ่าน UserBranch หรือ User.branchId)
+ * ไม่ดึงบัญชี GM ระดับบริษัทที่ไม่ได้ผูกสาขา — หากสาขายังไม่มี GM คืนค่าว่าง ""
+ */
+export async function resolveBranchGmInspector(branchId?: string | null): Promise<string> {
+  if (!branchId) return '';
+  const gmUser = await prisma.user.findFirst({
+    where: {
+      role: 'GM',
+      isActive: true,
+      OR: [
+        { managedBranches: { some: { branchId } } },
+        { branchId },
+      ],
+    },
+    select: { firstName: true, lastName: true, displayName: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  return formatGmInspectorName(gmUser);
+}
+
 /** ชื่อระบบต้นทาง (System) ที่ส่งไปใน PO แยกตามประเภทงาน */
 export const D365_SYSTEM_NAMES = {
   CAR_WASH: 'Car wash',
@@ -595,6 +633,9 @@ export async function sendJobToD365PurchaseOrder(
   const headerRemark =
     job.jobType === 'VEHICLE_SLIDE' ? (job.contactPerson || '').trim().slice(0, 250) : '';
 
+  // ชื่อผู้ตรวจสอบ (Inspector): ดึงชื่อ GM ที่ดูแลสาขาที่เปิด PO (ถ้าสาขายังไม่ได้ผูก GM จะส่ง "")
+  const inspectorName = await resolveBranchGmInspector(poBranchId);
+
   const payload: D365PurchaseOrderPayload = {
     Bank: '',
     Company: d365Company,
@@ -612,7 +653,7 @@ export async function sendJobToD365PurchaseOrder(
     WarehouseId: '',
     Admin: '',
     Buyer: '',
-    Inspector: '',
+    Inspector: inspectorName,
     Approval: D365_PO_FIXED_APPROVAL,
     InclTax: inclTax,
     Remark: headerRemark,

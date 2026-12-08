@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { findFirstMock } = vi.hoisted(() => ({
+  findFirstMock: vi.fn(),
+}));
+
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    user: {
+      findFirst: findFirstMock,
+    },
+  },
+}));
+
+import {
+  D365_PO_FIXED_APPROVAL,
+  formatGmInspectorName,
+  resolveBranchGmInspector,
+} from '@/lib/d365/po';
+
+describe('D365 PO Approval & GM Inspector fields', () => {
+  beforeEach(() => {
+    findFirstMock.mockReset();
+  });
+
+  it('keeps fixed Approval name for all branches', () => {
+    expect(D365_PO_FIXED_APPROVAL).toBe('นายภาณุเดช เอมจันทรา');
+  });
+
+  it('formats GM inspector name preferring firstName + lastName over displayName', () => {
+    expect(
+      formatGmInspectorName({
+        firstName: ' กันยา ',
+        lastName: ' เขียวคำปัน ',
+        displayName: 'GM กาญจนา',
+      })
+    ).toBe('กันยา เขียวคำปัน');
+
+    expect(
+      formatGmInspectorName({
+        firstName: null,
+        lastName: null,
+        displayName: ' ศรุต อนันตสิน ',
+      })
+    ).toBe('ศรุต อนันตสิน');
+
+    expect(formatGmInspectorName(null)).toBe('');
+  });
+
+  it('queries active GM assigned to the PO branch via UserBranch or branchId', async () => {
+    findFirstMock.mockResolvedValue({
+      firstName: 'กร',
+      lastName: 'เอี่ยวกุล',
+      displayName: 'กร เอี่ยวกุล',
+    });
+
+    const result = await resolveBranchGmInspector('branch-gi02');
+
+    expect(result).toBe('กร เอี่ยวกุล');
+    expect(findFirstMock).toHaveBeenCalledWith({
+      where: {
+        role: 'GM',
+        isActive: true,
+        OR: [
+          { managedBranches: { some: { branchId: 'branch-gi02' } } },
+          { branchId: 'branch-gi02' },
+        ],
+      },
+      select: { firstName: true, lastName: true, displayName: true },
+      orderBy: { createdAt: 'asc' },
+    });
+  });
+
+  it('returns empty string when branchId is missing or branch has no assigned GM', async () => {
+    expect(await resolveBranchGmInspector(null)).toBe('');
+    expect(findFirstMock).not.toHaveBeenCalled();
+
+    findFirstMock.mockResolvedValue(null);
+    expect(await resolveBranchGmInspector('branch-gi04')).toBe('');
+    expect(findFirstMock).toHaveBeenCalledTimes(1);
+  });
+});
