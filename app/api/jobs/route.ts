@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { getGmManagedBranchIds } from '@/lib/session';
 import { Prisma } from '@prisma/client';
 import { logAuditFromUser } from '@/lib/audit-log';
 import { getActiveJobsByVin } from '@/lib/active-jobs';
@@ -59,6 +60,7 @@ export async function GET(request: NextRequest) {
     const where: Prisma.JobWhereInput = {};
 
     // ─── Enforce Tenant & Role Isolation ─────────────────
+    const gmBranches = getGmManagedBranchIds(user);
     if (user.role === 'SUPPLIER') {
       // Supplier must only see their own jobs
       where.supplierId = user.supplierId || 'none';
@@ -77,8 +79,16 @@ export async function GET(request: NextRequest) {
         where.companyId = user.companyId || '__none__';
       }
     } else if (user.role === 'GM') {
-      // GM is constrained to their assigned company if present
-      if (user.companyId) {
+      if (gmBranches) {
+        // Multi-branch GM: เห็นเฉพาะงานที่เกี่ยวข้องกับสาขาที่ดูแลรับผิดชอบ
+        where.OR = [
+          { branchId: { in: gmBranches } },
+          { pickupBranchId: { in: gmBranches } },
+          { destBranchId: { in: gmBranches } },
+          { requestedById: user.id },
+        ];
+      } else if (user.companyId) {
+        // Company-wide GM
         where.companyId = user.companyId;
       } else if (companyId) {
         where.companyId = companyId;
@@ -90,11 +100,15 @@ export async function GET(request: NextRequest) {
 
     // Additional query filters (if allowed)
     if (branchId && user.role !== 'ADMIN') {
-      where.OR = [
-        { branchId },
-        { pickupBranchId: branchId },
-        { destBranchId: branchId },
-      ];
+      if (gmBranches && !gmBranches.includes(branchId)) {
+        where.id = '__none__';
+      } else {
+        where.OR = [
+          { branchId },
+          { pickupBranchId: branchId },
+          { destBranchId: branchId },
+        ];
+      }
     }
     if (supplierId && user.role !== 'SUPPLIER') where.supplierId = supplierId;
     if (status) where.status = status;
@@ -377,12 +391,35 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Role-specific company validation (งานรถสไลด์อนุญาตให้สั่งข้ามสาขา/บริษัทในเครือได้ โดย PO จะเปิดในนามสาขาเจ้าของรถ)
-    if (user.role === 'GM' && body.jobType !== 'VEHICLE_SLIDE' && user.companyId && user.companyId !== companyId) {
-      return NextResponse.json(
-        { error: 'คุณไม่มีสิทธิ์สร้างงานให้บริษัทอื่น' },
-        { status: 403 }
-      );
+    // Role-specific company/branch validation (งานรถสไลด์อนุญาตให้สั่งข้ามสาขา/บริษัทในเครือได้ โดย PO จะเปิดในนามสาขาเจ้าของรถ)
+    const gmManagedBranches = getGmManagedBranchIds(user);
+    if (user.role === 'GM') {
+      if (gmManagedBranches) {
+        if (body.jobType === 'VEHICLE_SLIDE') {
+          const origId = body.pickupBranchId || body.originBranchId || body.branchId;
+          const dstId = body.destBranchId;
+          const involvesManagedBranch =
+            (origId && gmManagedBranches.includes(origId)) ||
+            (dstId && gmManagedBranches.includes(dstId)) ||
+            gmManagedBranches.includes(branchId);
+          if (!involvesManagedBranch) {
+            return NextResponse.json(
+              { error: 'สาขาที่คุณดูแลต้องเป็นสาขาต้นทาง สาขาปลายทาง หรือสาขาเจ้าของรถของงานรถสไลด์นี้' },
+              { status: 403 }
+            );
+          }
+        } else if (!gmManagedBranches.includes(branchId)) {
+          return NextResponse.json(
+            { error: 'คุณสามารถสร้างงานได้เฉพาะสาขาที่ดูแลรับผิดชอบเท่านั้น' },
+            { status: 403 }
+          );
+        }
+      } else if (body.jobType !== 'VEHICLE_SLIDE' && user.companyId && user.companyId !== companyId) {
+        return NextResponse.json(
+          { error: 'คุณไม่มีสิทธิ์สร้างงานให้บริษัทอื่น' },
+          { status: 403 }
+        );
+      }
     }
 
     if (user.role === 'ADMIN') {

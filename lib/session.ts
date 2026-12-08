@@ -17,11 +17,25 @@ export interface SessionUser {
   branchId: string | null;
   branchName: string | null;
   branchCode: string | null;
+  /** รหัสสาขาที่ GM ดูแลรับผิดชอบ (ถ้าว่าง/ไม่ระบุ = ดูแลทุกสาขาในบริษัท) */
+  managedBranchIds?: string[];
   supplierId: string | null;
   supplierName: string | null;
   mustChangePassword?: boolean;
   /** ต้องตรงกับ User.sessionVersion ใน DB (token เก่าที่ไม่มีค่านี้ถือเป็น 0) — เพิ่มค่าเพื่อเพิกถอน session */
   sessionVersion?: number;
+}
+
+/**
+ * คืนรายการ branchId ที่ GM ดูแลรับผิดชอบ (เฉพาะเมื่อ role === 'GM' และมีการกำหนดสาขาไว้)
+ * คืน null หากไม่ใช่ GM หรือเป็น GM ระดับทั้งบริษัทที่ไม่ได้จำกัดสาขา
+ */
+export function getGmManagedBranchIds(
+  user?: Pick<SessionUser, 'role' | 'managedBranchIds'> | null
+): string[] | null {
+  if (!user || user.role !== 'GM') return null;
+  if (!Array.isArray(user.managedBranchIds) || user.managedBranchIds.length === 0) return null;
+  return user.managedBranchIds;
 }
 
 interface SessionPayload extends SessionUser {

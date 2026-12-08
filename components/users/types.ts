@@ -28,5 +28,6 @@ export interface UserItem {
   updatedAt: string;
   company?: { id: string; code: string; name: string } | null;
   branch?: { id: string; code: string; name: string } | null;
+  managedBranches?: { branch: { id: string; code: string; name: string } }[];
   supplier?: { id: string; code: string; name: string } | null;
 }

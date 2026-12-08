@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { getGmManagedBranchIds } from '@/lib/session';
 import { logAuditFromUser } from '@/lib/audit-log';
 import { parseBody, updateBranchLocationSchema } from '@/lib/validation';
 
@@ -23,6 +24,11 @@ export async function PATCH(
     const branch = await prisma.branch.findUnique({ where: { id } });
     if (!branch) {
       return NextResponse.json({ error: 'ไม่พบสาขานี้' }, { status: 404 });
+    }
+
+    const gmBranches = getGmManagedBranchIds(user);
+    if (gmBranches && !gmBranches.includes(branch.id)) {
+      return NextResponse.json({ error: 'คุณสามารถแก้ไขพิกัดได้เฉพาะสาขาที่ดูแลรับผิดชอบเท่านั้น' }, { status: 403 });
     }
 
     if (user.role === 'GM' && user.companyId && user.companyId !== branch.companyId) {

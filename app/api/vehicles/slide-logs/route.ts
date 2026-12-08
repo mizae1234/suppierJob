@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { getGmManagedBranchIds } from '@/lib/session';
 import { Prisma } from '@prisma/client';
 
 export async function GET(request: NextRequest) {
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest) {
     const where: Prisma.VehicleSlideLogWhereInput = {};
 
     // ─── Tenant & Role Isolation ─────────────────
+    const gmBranches = getGmManagedBranchIds(user);
     if (user.role === 'SUPPLIER') {
       where.supplierId = user.supplierId || 'none';
     } else if (user.role === 'ADMIN') {
@@ -35,9 +37,17 @@ export async function GET(request: NextRequest) {
         where.job = { companyId: user.companyId || '__none__' };
       }
     } else if (user.role === 'GM') {
-      const targetCompanyId = user.companyId || companyId;
-      if (targetCompanyId) {
-        where.job = { companyId: targetCompanyId };
+      if (gmBranches) {
+        where.OR = [
+          { pickupBranchId: { in: gmBranches } },
+          { destBranchId: { in: gmBranches } },
+          { vehicle: { currentBranchId: { in: gmBranches } } },
+        ];
+      } else {
+        const targetCompanyId = user.companyId || companyId;
+        if (targetCompanyId) {
+          where.job = { companyId: targetCompanyId };
+        }
       }
     } else if (user.role === 'MASTER') {
       if (companyId) {
@@ -55,10 +65,14 @@ export async function GET(request: NextRequest) {
       where.jobNumber = jobNumber;
     }
     if (branchId && user.role !== 'ADMIN') {
-      where.OR = [
-        { pickupBranchId: branchId },
-        { destBranchId: branchId },
-      ];
+      if (gmBranches && !gmBranches.includes(branchId)) {
+        where.id = '__none__';
+      } else {
+        where.OR = [
+          { pickupBranchId: branchId },
+          { destBranchId: branchId },
+        ];
+      }
     }
 
     // Search query across VIN, Job Number, Origin, Destination, Vehicle

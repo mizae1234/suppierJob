@@ -28,6 +28,7 @@ export const createUserSchema = z
     role: z.enum(USER_ROLES, { error: 'บทบาท (Role) ไม่ถูกต้อง' }),
     companyId: optionalTrimmedId(100),
     branchId: optionalTrimmedId(100),
+    managedBranchIds: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
     supplierId: optionalTrimmedId(100),
   })
   .superRefine((data, ctx) => {
@@ -64,6 +65,7 @@ export const updateUserSchema = z.object({
   role: z.enum(USER_ROLES, { error: 'บทบาท (Role) ไม่ถูกต้อง' }).optional(),
   companyId: optionalTrimmedId(100),
   branchId: optionalTrimmedId(100),
+  managedBranchIds: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
   supplierId: optionalTrimmedId(100),
 });
 

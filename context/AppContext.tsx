@@ -251,6 +251,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const userRole = user?.role;
   const userCompanyCode = user?.companyCode;
   const userBranchId = user?.branchId;
+  const userManagedBranchIds = user?.managedBranchIds;
+  const userManagedBranchKey = (userManagedBranchIds || []).join(',');
   const userSupplierId = user?.supplierId;
 
   const [currentRole, setCurrentRole] = useState<UserRole>('GM');
@@ -516,7 +518,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // ─── Sync user auth data to context (อ้างอิงเฉพาะค่า primitive ที่เสถียรแทน user object ทั้งก้อน) ─────────────
   const authSyncKey = isAuthenticated && userId
-    ? `${userId}|${userRole || ''}|${userCompanyCode || ''}|${userBranchId || ''}|${userSupplierId || ''}|${selectedCompany || ''}`
+    ? `${userId}|${userRole || ''}|${userCompanyCode || ''}|${userBranchId || ''}|${userManagedBranchKey}|${userSupplierId || ''}|${selectedCompany || ''}`
     : 'GUEST';
   const [prevAuthSyncKey, setPrevAuthSyncKey] = useState<string | null>(null);
   if (prevAuthSyncKey !== authSyncKey) {
@@ -569,11 +571,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   // ─── Filtered data ──────────────────────────────
+  const managedBranchSet = useMemo(
+    () => (userManagedBranchIds && userManagedBranchIds.length > 0 ? new Set(userManagedBranchIds) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userManagedBranchKey]
+  );
+
   const filteredJobs = useMemo(() => jobs.filter(job => {
     if (currentRole === 'ADMIN') {
       // Branch admin sees all jobs involving their branch (requester, origin, or destination)
       // regardless of company code (e.g. EV7 transfers car to GI-อยุธยา)
       return job.branchId === currentBranchId || job.pickupBranchId === currentBranchId || job.destBranchId === currentBranchId;
+    }
+    if (currentRole === 'GM' && managedBranchSet) {
+      return (
+        managedBranchSet.has(job.branchId) ||
+        (Boolean(job.pickupBranchId) && managedBranchSet.has(job.pickupBranchId!)) ||
+        (Boolean(job.destBranchId) && managedBranchSet.has(job.destBranchId!))
+      );
     }
     if (currentCompany !== 'ALL' && job.companyCode !== currentCompany) return false;
     if (currentRole === 'MASTER') {
@@ -589,14 +604,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return job.supplierId === sId;
     }
     return true;
-  }), [jobs, currentRole, currentBranchId, currentCompany, userRole, userSupplierId, currentSupplierId]);
+  }), [jobs, currentRole, currentBranchId, currentCompany, userRole, userSupplierId, currentSupplierId, managedBranchSet]);
 
   const filteredVehicles = useMemo(() => vehicles.filter(v => {
+    if (currentRole === 'GM' && managedBranchSet) {
+      return Boolean(v.currentBranchId) && managedBranchSet.has(v.currentBranchId);
+    }
     if (currentCompany !== 'ALL' && v.companyCode !== currentCompany) return false;
     if (currentRole === 'MASTER' && currentBranchId) return v.currentBranchId === currentBranchId;
     if (currentRole === 'ADMIN') return v.currentBranchId === currentBranchId;
     return true;
-  }), [vehicles, currentCompany, currentRole, currentBranchId]);
+  }), [vehicles, currentCompany, currentRole, currentBranchId, managedBranchSet]);
 
   const waitingApprovalCount = useMemo(
     () => filteredJobs.filter(j => j.status === 'WAITING_APPROVAL').length,

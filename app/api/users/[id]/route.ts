@@ -70,6 +70,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       role,
       companyId,
       branchId,
+      managedBranchIds,
       supplierId,
     } = parsed.data;
 
@@ -90,6 +91,11 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: 'ผู้ใช้งานคู่ค้าจำเป็นต้องระบุ Supplier' }, { status: 400 });
     }
 
+    const uniqueManagedBranchIds =
+      targetRole === 'GM' && Array.isArray(managedBranchIds)
+        ? Array.from(new Set(managedBranchIds.filter(Boolean)))
+        : undefined;
+
     const updatedUser = await prisma.user.update({
       where: { id },
       data: {
@@ -102,6 +108,16 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         companyId: targetRole === 'MASTER' ? null : (companyId !== undefined ? (companyId || null) : existingUser.companyId),
         branchId: targetRole === 'ADMIN' ? (branchId || null) : null,
         supplierId: targetRole === 'SUPPLIER' ? (supplierId || null) : null,
+        ...(targetRole !== 'GM'
+          ? { managedBranches: { deleteMany: {} } }
+          : uniqueManagedBranchIds !== undefined
+            ? {
+                managedBranches: {
+                  deleteMany: {},
+                  create: uniqueManagedBranchIds.map((bid) => ({ branchId: bid })),
+                },
+              }
+            : {}),
       },
       select: {
         id: true,
@@ -120,6 +136,10 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         updatedAt: true,
         company: { select: { id: true, code: true, name: true } },
         branch: { select: { id: true, code: true, name: true } },
+        managedBranches: {
+          select: { branch: { select: { id: true, code: true, name: true } } },
+          orderBy: { branch: { code: 'asc' } },
+        },
         supplier: { select: { id: true, code: true, name: true } },
       },
     });

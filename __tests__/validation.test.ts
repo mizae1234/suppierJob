@@ -237,6 +237,16 @@ describe('validation: users, branches, suppliers, invoices schemas', () => {
     ).toBe(false);
 
     expect(updateUserSchema.safeParse({ displayName: 'ชื่อใหม่', role: 'GM' }).success).toBe(true);
+    expect(
+      createUserSchema.safeParse({
+        username: 'gm-mahachai-salaya',
+        password: 'Password1',
+        displayName: 'อรุณรุ่ง ชินเสนา',
+        role: 'GM',
+        companyId: 'comp-gi',
+        managedBranchIds: ['br-gi07', 'br-gi08'],
+      }).success
+    ).toBe(true);
     expect(updateUserSchema.safeParse({ displayName: '' }).success).toBe(false);
   });
 

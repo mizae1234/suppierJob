@@ -70,6 +70,7 @@ interface SeedUser {
   role: 'MASTER' | 'GM' | 'ADMIN' | 'SUPPLIER';
   companyCode?: string;
   branchCode?: string;
+  managedBranchCodes?: string[];
   supplierCode?: string;
 }
 
@@ -214,6 +215,9 @@ async function main() {
     const hashedPassword = await bcrypt.hash(rawPw, BCRYPT_ROUNDS);
     const companyId = u.companyCode ? companyMap[u.companyCode]?.id ?? null : null;
     const branchId = u.branchCode ? branchMap[u.branchCode]?.id ?? null : null;
+    const managedBranchIds = (u.managedBranchCodes || [])
+      .map((code) => branchMap[code]?.id)
+      .filter((id): id is string => Boolean(id));
     const supplierId = u.supplierCode ? supplierMap[u.supplierCode]?.id ?? null : null;
 
     await prisma.user.upsert({
@@ -224,6 +228,14 @@ async function main() {
         lastName: u.lastName ?? null,
         position: u.position ?? null,
         phone: u.phone ?? null,
+        ...(u.role === 'GM' && u.managedBranchCodes
+          ? {
+              managedBranches: {
+                deleteMany: {},
+                create: managedBranchIds.map((bid) => ({ branchId: bid })),
+              },
+            }
+          : {}),
       },
       create: {
         username: u.username.toLowerCase(),
@@ -237,6 +249,13 @@ async function main() {
         companyId,
         branchId,
         supplierId,
+        ...(u.role === 'GM' && managedBranchIds.length > 0
+          ? {
+              managedBranches: {
+                create: managedBranchIds.map((bid) => ({ branchId: bid })),
+              },
+            }
+          : {}),
         mustChangePassword: u.role !== 'SUPPLIER',
       },
     });

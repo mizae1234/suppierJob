@@ -99,6 +99,30 @@ describe('job-access: canViewJob / canMutateJob / assertCanMutateJob', () => {
       const globalGm = makeUser({ role: 'GM', companyId: null, branchId: null });
       expect(canViewJob(globalGm, baseJob)).toBe(true);
     });
+
+    it('Multi-Branch GM: เข้าถึงได้เฉพาะสาขาที่ดูแลรับผิดชอบ (ห้ามดู/แก้งานสาขาอื่นในบริษัทเดียวกัน)', () => {
+      const multiBranchGm = makeUser({
+        id: 'gm-mahachai-salaya',
+        role: 'GM',
+        companyId: 'comp-gi',
+        branchId: null,
+        managedBranchIds: ['br-gi07', 'br-gi08'],
+      });
+
+      // งานของสาขา GI01 -> GI02 (บริษัท GI เหมือนกัน แต่ไม่อยู่ในสาขาที่ดูแล) → ห้ามเข้าถึง
+      expect(canViewJob(multiBranchGm, baseJob)).toBe(false);
+      expect(canMutateJob(multiBranchGm, baseJob)).toBe(false);
+      const denied = assertCanMutateJob(multiBranchGm, baseJob);
+      expect(denied?.status).toBe(403);
+
+      // งานที่เกี่ยวข้องกับสาขาใดสาขาหนึ่งที่ดูแล (GI07 หรือ GI08) → เข้าถึงได้
+      expect(
+        canViewJob(multiBranchGm, { ...baseJob, branchId: 'br-gi07', pickupBranchId: 'br-gi07' })
+      ).toBe(true);
+      expect(
+        canViewJob(multiBranchGm, { ...baseJob, destBranchId: 'br-gi08' })
+      ).toBe(true);
+    });
   });
 
   describe('ADMIN (แอดมินสาขา)', () => {

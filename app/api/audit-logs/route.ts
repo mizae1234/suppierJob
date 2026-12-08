@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { getGmManagedBranchIds } from '@/lib/session';
 
 // GET: ดึง Audit Logs (เฉพาะ MASTER / GM เท่านั้น)
 export async function GET(request: NextRequest) {
@@ -30,15 +31,24 @@ export async function GET(request: NextRequest) {
     const limit = Number.isFinite(parsedLimit) ? Math.min(100, Math.max(1, parsedLimit)) : 50;
     const skip = (page - 1) * limit;
 
-    // GM ที่ผูกกับบริษัท เห็นเฉพาะ Audit Log ของผู้ใช้ในบริษัทตนเอง (รวมผู้ใช้สาขาที่สังกัดบริษัทนั้น)
-    if (user.role === 'GM' && user.companyId) {
+    // GM ที่ผูกสาขา เห็นเฉพาะ Audit Log ของผู้ใช้ในสาขาที่ดูแล; GM ระดับบริษัทเห็นทั้งบริษัท
+    const gmBranches = getGmManagedBranchIds(user);
+    if (user.role === 'GM' && (gmBranches || user.companyId)) {
       const companyUsers = await prisma.user.findMany({
-        where: {
-          OR: [
-            { companyId: user.companyId },
-            { branch: { companyId: user.companyId } },
-          ],
-        },
+        where: gmBranches
+          ? {
+              OR: [
+                { id: user.id },
+                { branchId: { in: gmBranches } },
+                { managedBranches: { some: { branchId: { in: gmBranches } } } },
+              ],
+            }
+          : {
+              OR: [
+                { companyId: user.companyId! },
+                { branch: { companyId: user.companyId! } },
+              ],
+            },
         select: { id: true },
       });
       const companyUserIds = companyUsers.map((u) => u.id);

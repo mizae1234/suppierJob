@@ -51,6 +51,7 @@ function UserFormModalBody({
         role: editingUser.role,
         companyId: editingUser.companyId || (companies[0]?.id || ''),
         branchId: editingUser.branchId || '',
+        managedBranchIds: (editingUser.managedBranches || []).map((mb) => mb.branch.id),
         supplierId: editingUser.supplierId || (suppliers[0]?.id || ''),
       };
     }
@@ -65,6 +66,7 @@ function UserFormModalBody({
       role: 'ADMIN' as 'MASTER' | 'GM' | 'ADMIN' | 'SUPPLIER',
       companyId: companies[0]?.id || '',
       branchId: companies[0]?.branches[0]?.id || '',
+      managedBranchIds: [] as string[],
       supplierId: suppliers[0]?.id || '',
     };
   });
@@ -133,6 +135,7 @@ function UserFormModalBody({
             role: formData.role,
             companyId: formData.role === 'MASTER' ? null : formData.companyId,
             branchId: formData.role === 'ADMIN' ? formData.branchId : null,
+            managedBranchIds: formData.role === 'GM' ? formData.managedBranchIds : [],
             supplierId: formData.role === 'SUPPLIER' ? formData.supplierId : null,
           }),
         });
@@ -171,6 +174,7 @@ function UserFormModalBody({
             role: formData.role,
             companyId: formData.role === 'MASTER' ? null : formData.companyId,
             branchId: formData.role === 'ADMIN' ? formData.branchId : null,
+            managedBranchIds: formData.role === 'GM' ? formData.managedBranchIds : [],
             supplierId: formData.role === 'SUPPLIER' ? formData.supplierId : null,
           }),
         });
@@ -388,6 +392,9 @@ function UserFormModalBody({
                       ...prev,
                       companyId: newCompId,
                       branchId: comp?.branches[0]?.id || '',
+                      managedBranchIds: prev.managedBranchIds.filter((bid) =>
+                        (comp?.branches || []).some((b) => b.id === bid)
+                      ),
                     }));
                   }}
                   options={companyOptions}
@@ -397,6 +404,72 @@ function UserFormModalBody({
                   buttonClassName="bg-white"
                 />
               </div>
+
+              {formData.role === 'GM' && (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold text-gray-700">
+                      สาขาที่ดูแลรับผิดชอบ (เลือกได้หลายสาขา)
+                    </label>
+                    {formData.managedBranchIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setFormData(prev => ({ ...prev, managedBranchIds: [] }))}
+                        className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                      >
+                        ล้างทั้งหมด (ดูทั้งบริษัท)
+                      </button>
+                    )}
+                  </div>
+                  {modalBranches.length === 0 ? (
+                    <span className="text-[10px] text-amber-600 block">
+                      บริษัทนี้ยังไม่มีข้อมูลสาขา
+                    </span>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+                      {modalBranches.map((b) => {
+                        const checked = formData.managedBranchIds.includes(b.id);
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() =>
+                              setFormData(prev => ({
+                                ...prev,
+                                managedBranchIds: checked
+                                  ? prev.managedBranchIds.filter((id) => id !== b.id)
+                                  : [...prev.managedBranchIds, b.id],
+                              }))
+                            }
+                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-left text-[11px] transition-all cursor-pointer ${
+                              checked
+                                ? 'bg-blue-50 border-blue-400 text-blue-900 font-semibold'
+                                : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                            }`}
+                          >
+                            <span
+                              className={`w-3.5 h-3.5 rounded flex items-center justify-center text-[9px] shrink-0 border ${
+                                checked
+                                  ? 'bg-blue-600 border-blue-600 text-white'
+                                  : 'bg-white border-gray-300'
+                              }`}
+                            >
+                              {checked ? '✓' : ''}
+                            </span>
+                            <span className="font-mono font-bold shrink-0">{b.code}</span>
+                            <span className="truncate text-[10px] opacity-80">{b.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <p className="text-[10px] text-gray-400 mt-1.5">
+                    {formData.managedBranchIds.length === 0
+                      ? 'หากไม่เลือกสาขา จะดูแลและเห็นข้อมูลทุกสาขาในบริษัทนี้'
+                      : `เลือกแล้ว ${formData.managedBranchIds.length} สาขา — เห็นและจัดการเฉพาะสาขาที่เลือก`}
+                  </p>
+                </div>
+              )}
 
               {formData.role === 'ADMIN' && (
                 <div>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { getGmManagedBranchIds } from '@/lib/session';
 import { logAuditFromUser } from '@/lib/audit-log';
 import { createBranchSchema, parseBody } from '@/lib/validation';
 
@@ -11,9 +12,12 @@ export async function GET(request: NextRequest) {
   const { user } = auth;
 
   try {
+    const gmBranches = getGmManagedBranchIds(user);
     const whereClause =
       user.role === 'ADMIN'
         ? { id: user.branchId || '__none__' }
+        : gmBranches
+        ? { id: { in: gmBranches } }
         : user.role === 'GM' && user.companyId
         ? { companyId: user.companyId }
         : {};
@@ -51,6 +55,14 @@ export async function GET(request: NextRequest) {
                 ],
               }
             : { id: '__none__' }
+          : gmBranches
+          ? {
+              OR: [
+                { branchId: { in: gmBranches } },
+                { pickupBranchId: { in: gmBranches } },
+                { destBranchId: { in: gmBranches } },
+              ],
+            }
           : user.role === 'GM' && user.companyId
           ? { companyId: user.companyId }
           : {}),
@@ -103,6 +115,10 @@ export async function POST(request: NextRequest) {
     if (parsed.response) return parsed.response;
     const { companyId, code, name, phone, address, latitude, longitude } = parsed.data;
 
+    const gmBranches = getGmManagedBranchIds(user);
+    if (gmBranches) {
+      return NextResponse.json({ error: 'GM ระดับสาขาไม่สามารถสร้างสาขาใหม่ได้ กรุณาติดต่อส่วนกลางหรือ Master' }, { status: 403 });
+    }
     if (user.role === 'GM' && user.companyId && user.companyId !== companyId) {
       return NextResponse.json({ error: 'คุณไม่มีสิทธิ์เพิ่มสาขาให้บริษัทอื่น' }, { status: 403 });
     }

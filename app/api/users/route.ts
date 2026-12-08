@@ -44,9 +44,17 @@ export async function GET(request: NextRequest) {
       where.companyId = companyId;
     }
 
-    // Branch filter
+    // Branch filter (match branchId or GM managedBranches)
     if (branchId !== 'ALL') {
-      where.branchId = branchId;
+      where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
+        {
+          OR: [
+            { branchId },
+            { managedBranches: { some: { branchId } } },
+          ],
+        },
+      ];
     }
 
     // Supplier filter
@@ -92,6 +100,18 @@ export async function GET(request: NextRequest) {
             name: true,
           },
         },
+        managedBranches: {
+          select: {
+            branch: {
+              select: {
+                id: true,
+                code: true,
+                name: true,
+              },
+            },
+          },
+          orderBy: { branch: { code: 'asc' } },
+        },
         supplier: {
           select: {
             id: true,
@@ -135,6 +155,7 @@ export async function POST(request: NextRequest) {
       role,
       companyId,
       branchId,
+      managedBranchIds,
       supplierId,
     } = parsed.data;
 
@@ -157,6 +178,11 @@ export async function POST(request: NextRequest) {
     // 3. Hash password
     const hashedPassword = await hashPassword(password);
 
+    const uniqueManagedBranchIds =
+      role === 'GM' && Array.isArray(managedBranchIds)
+        ? Array.from(new Set(managedBranchIds.filter(Boolean)))
+        : [];
+
     // 4. Create user
     const newUser = await prisma.user.create({
       data: {
@@ -169,8 +195,15 @@ export async function POST(request: NextRequest) {
         phone: phone?.trim() || null,
         role,
         companyId: companyId || null,
-        branchId: branchId || null,
-        supplierId: supplierId || null,
+        branchId: role === 'ADMIN' ? (branchId || null) : null,
+        supplierId: role === 'SUPPLIER' ? (supplierId || null) : null,
+        ...(uniqueManagedBranchIds.length > 0
+          ? {
+              managedBranches: {
+                create: uniqueManagedBranchIds.map((bid) => ({ branchId: bid })),
+              },
+            }
+          : {}),
         isActive: true,
         mustChangePassword: role === 'SUPPLIER' ? false : true, // รหัสผ่านแรกตั้งโดย MASTER → ยกเว้น SUPPLIER ไม่บังคับเปลี่ยน
       },
@@ -191,6 +224,10 @@ export async function POST(request: NextRequest) {
         updatedAt: true,
         company: { select: { id: true, code: true, name: true } },
         branch: { select: { id: true, code: true, name: true } },
+        managedBranches: {
+          select: { branch: { select: { id: true, code: true, name: true } } },
+          orderBy: { branch: { code: 'asc' } },
+        },
         supplier: { select: { id: true, code: true, name: true } },
       },
     });

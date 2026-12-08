@@ -7,7 +7,26 @@ export { createSessionToken, verifySessionToken, SESSION_COOKIE, SESSION_MAX_AGE
 
 // ─── DB-backed session validation (with short cache & in-flight deduplication) ─────────────
 // ป้องกันกรณี user ถูกปิดใช้งาน / เปลี่ยนสิทธิ์ แต่ cookie เดิมยังใช้ได้
-type DbState = { isActive: boolean; role: string; companyId: string | null; supplierId: string | null; branchId: string | null; mustChangePassword: boolean; sessionVersion: number };
+type DbState = {
+  isActive: boolean;
+  role: string;
+  companyId: string | null;
+  supplierId: string | null;
+  branchId: string | null;
+  managedBranchIds: string[];
+  mustChangePassword: boolean;
+  sessionVersion: number;
+};
+
+function sameIdList(a?: string[] | null, b?: string[] | null): boolean {
+  const left = Array.isArray(a) ? [...a].sort() : [];
+  const right = Array.isArray(b) ? [...b].sort() : [];
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+}
 const CACHE_TTL_MS = 60_000;
 const STALE_IF_ERROR_TTL_MS = 5 * 60_000; // ใช้ค่า cache เดิมชั่วคราวหาก DB connection pool เต็มหรือเน็ตสะดุด
 const userStateCache = new Map<string, { state: DbState | null; expires: number; staleUntil: number }>();
@@ -24,7 +43,7 @@ async function getUserState(userId: string): Promise<DbState | null> {
 
   const promise = (async () => {
     try {
-      const state = (await prisma.user.findUnique({
+      const rawState = await prisma.user.findUnique({
         where: { id: userId },
         select: {
           isActive: true,
@@ -32,10 +51,25 @@ async function getUserState(userId: string): Promise<DbState | null> {
           companyId: true,
           supplierId: true,
           branchId: true,
+          managedBranches: {
+            select: { branchId: true },
+          },
           mustChangePassword: true,
           sessionVersion: true,
         },
-      })) as DbState | null;
+      });
+      const state: DbState | null = rawState
+        ? {
+            isActive: rawState.isActive,
+            role: rawState.role,
+            companyId: rawState.companyId,
+            supplierId: rawState.supplierId,
+            branchId: rawState.branchId,
+            managedBranchIds: rawState.managedBranches.map((mb) => mb.branchId).sort(),
+            mustChangePassword: rawState.mustChangePassword,
+            sessionVersion: rawState.sessionVersion,
+          }
+        : null;
       const doneAt = Date.now();
       userStateCache.set(userId, {
         state,
@@ -85,6 +119,7 @@ export async function getSessionUser(request: NextRequest): Promise<SessionUser 
     state.role !== user.role ||
     state.supplierId !== user.supplierId ||
     state.branchId !== user.branchId ||
+    !sameIdList(state.managedBranchIds, user.managedBranchIds) ||
     // ADMIN (แอดมินสาขา) users derive companyId from their branch, so only compare for other roles
     (user.role !== 'ADMIN' && state.companyId !== user.companyId)
   ) {

@@ -50,6 +50,9 @@ export async function POST(request: NextRequest) {
         branch: {
           include: { company: true },
         },
+        managedBranches: {
+          select: { branchId: true },
+        },
         supplier: true,
       },
     });
@@ -94,6 +97,7 @@ export async function POST(request: NextRequest) {
       branchId: user.branchId,
       branchName: user.branch?.name || null,
       branchCode: user.branch?.code || null,
+      managedBranchIds: user.managedBranches.map((mb) => mb.branchId).sort(),
       supplierId: user.supplierId,
       supplierName: user.supplier?.name || null,
       mustChangePassword: user.role === 'SUPPLIER' ? false : user.mustChangePassword,

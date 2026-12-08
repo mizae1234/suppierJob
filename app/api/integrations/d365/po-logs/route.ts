@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { getGmManagedBranchIds } from '@/lib/session';
 
 // GET: ดึงประวัติการยิงเปิด Purchase Order (D365PoLog) ทั้งหมด (เฉพาะ MASTER / GM)
 export async function GET(request: NextRequest) {
@@ -21,9 +22,20 @@ export async function GET(request: NextRequest) {
 
     const where: Prisma.D365PoLogWhereInput = {};
 
-    // GM ที่ผูกกับบริษัท เห็นเฉพาะ PO Log ของใบงานในบริษัทตนเอง
-    if (user.role === 'GM' && user.companyId) {
-      where.job = { companyId: user.companyId };
+    // GM ที่ผูกสาขา เห็นเฉพาะ PO Log ของใบงานในสาขาที่ดูแล; GM ระดับบริษัทเห็นทั้งบริษัท
+    const gmBranches = getGmManagedBranchIds(user);
+    if (user.role === 'GM') {
+      if (gmBranches) {
+        where.job = {
+          OR: [
+            { branchId: { in: gmBranches } },
+            { pickupBranchId: { in: gmBranches } },
+            { destBranchId: { in: gmBranches } },
+          ],
+        };
+      } else if (user.companyId) {
+        where.job = { companyId: user.companyId };
+      }
     }
 
     if (status) where.status = status;

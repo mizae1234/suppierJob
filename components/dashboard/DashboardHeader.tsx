@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { UserRole, CompanyCode } from '@/types';
 import { formatThaiDate } from '@/lib/date-utils';
 import { useTheme } from '@/hooks/useTheme';
+import { useAuth } from '@/context/AuthContext';
+import { useApp } from '@/context/AppContext';
 import { Sparkles, Truck, Receipt } from 'lucide-react';
 
 interface DashboardHeaderProps {
@@ -21,6 +23,14 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   activeBranchName,
 }) => {
   const theme = useTheme();
+  const { user } = useAuth();
+  const { branches } = useApp();
+  const gmManagedCodes =
+    currentRole === 'GM' && user?.managedBranchIds && user.managedBranchIds.length > 0
+      ? branches
+          .filter((b) => user.managedBranchIds!.includes(b.id))
+          .map((b) => b.code)
+      : [];
 
   return (
     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -42,7 +52,10 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           <span className="w-1.5 h-1.5 rounded-full bg-gray-300 inline-block" />
           <span>
             {currentRole === 'MASTER' && 'โหมดภาพรวมทุกสาขา (Master)'}
-            {currentRole === 'GM' && `ผู้จัดการทั่วไปเฉพาะ ${currentCompany}`}
+            {currentRole === 'GM' &&
+              (gmManagedCodes.length > 0
+                ? `ผู้จัดการทั่วไป (สาขา: ${gmManagedCodes.join(', ')})`
+                : `ผู้จัดการทั่วไปเฉพาะ ${currentCompany}`)}
             {currentRole === 'ADMIN' && `สาขา: ${activeBranchName || 'ที่เลือก'}`}
             {currentRole === 'SUPPLIER' && 'โหมดคู่ค้าซัพพลายเออร์'}
           </span>

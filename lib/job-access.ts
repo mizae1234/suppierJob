@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import type { SessionUser } from '@/lib/session';
+import { getGmManagedBranchIds, type SessionUser } from '@/lib/session';
 
 export type JobScope = {
   companyId: string;
@@ -34,13 +34,23 @@ export function canViewJob(user: SessionUser, job: JobScope): boolean {
   switch (user.role) {
     case 'MASTER':
       return true;
-    case 'GM':
+    case 'GM': {
+      const gmBranches = getGmManagedBranchIds(user);
+      if (gmBranches) {
+        return (
+          gmBranches.includes(job.branchId) ||
+          (Boolean(pickupBranchId) && gmBranches.includes(pickupBranchId!)) ||
+          (Boolean(job.destBranchId) && gmBranches.includes(job.destBranchId!)) ||
+          job.requestedById === user.id
+        );
+      }
       if (!user.companyId) return true;
       return (
         job.companyId === user.companyId ||
         pickupBranchCompanyId === user.companyId ||
         destBranchCompanyId === user.companyId
       );
+    }
     case 'ADMIN':
       if (!user.branchId) {
         return Boolean(user.companyId) && job.companyId === user.companyId;
@@ -76,9 +86,12 @@ export function assertCanMutateJob(
 ): NextResponse | null {
   if (canMutateJob(user, job)) return null;
 
+  const isBranchScopedGm = Boolean(getGmManagedBranchIds(user));
   const errorByRole: Record<SessionUser['role'], string> = {
     MASTER: 'คุณไม่มีสิทธิ์แก้ไขงานนี้',
-    GM: 'คุณไม่มีสิทธิ์แก้ไขงานของบริษัทอื่น',
+    GM: isBranchScopedGm
+      ? 'คุณไม่มีสิทธิ์จัดการงานของสาขาที่ไม่ได้รับมอบหมาย'
+      : 'คุณไม่มีสิทธิ์แก้ไขงานของบริษัทอื่น',
     ADMIN: 'คุณไม่มีสิทธิ์จัดการงานของสาขาอื่น',
     SUPPLIER: 'คุณไม่มีสิทธิ์แก้ไขงานของ Supplier อื่น',
   };

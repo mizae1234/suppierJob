@@ -24,6 +24,7 @@ model User {
   branch      Branch?   @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   supplierId  String?
   supplier    Supplier? @relation(fields: [supplierId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  managedBranches UserBranch[] // สาขาที่ผู้ใช้งาน (เช่น GM) ดูแลรับผิดชอบ (รองรับหลายสาขา)
   isActive    Boolean   @default(true)
   mustChangePassword Boolean @default(false) // บังคับเปลี่ยนรหัสผ่านตอน login ครั้งถัดไป
   sessionVersion     Int     @default(0)     // เพิ่มค่าเมื่อเปลี่ยน/รีเซ็ตรหัสผ่าน → session เก่าทุกเครื่องใช้ไม่ได้ทันที
@@ -62,6 +63,7 @@ model Branch {
   defaultWarehouseId String? // รหัสคลังสินค้าหลักใน D365 ประจำสาขานี้
   vehicles    Vehicle[]
   users       User[]
+  managedByUsers UserBranch[] // ผู้ดูแล (เช่น GM) ที่รับผิดชอบสาขานี้
   jobs        Job[]     @relation("BranchJobs")
   pickupJobs  Job[]     @relation("PickupBranchJobs")
   destJobs    Job[]     @relation("DestBranchJobs")
@@ -71,6 +73,20 @@ model Branch {
   updatedAt   DateTime  @updatedAt
 
   @@unique([companyId, code])
+}
+
+// ความสัมพันธ์หลายสาขาสำหรับผู้ใช้งาน (เช่น GM ที่ดูแล 1 หรือหลายสาขา)
+model UserBranch {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  branchId  String
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, branchId])
+  @@index([userId])
+  @@index([branchId])
 }
 
 // ข้อมูล Supplier คู่ค้า

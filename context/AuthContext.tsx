@@ -15,6 +15,7 @@ interface AuthUser {
   branchId: string | null;
   branchName: string | null;
   branchCode: string | null;
+  managedBranchIds?: string[];
   companyId: string | null;
   companyCode: string | null;
   supplierId: string | null;

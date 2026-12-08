@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { getGmManagedBranchIds } from '@/lib/session';
 import { logAuditFromUser } from '@/lib/audit-log';
 import { parseBody, updateBranchSchema } from '@/lib/validation';
 
@@ -50,6 +51,11 @@ export async function GET(
       return NextResponse.json({ error: 'ไม่พบข้อมูลสาขานี้' }, { status: 404 });
     }
 
+    const gmBranches = getGmManagedBranchIds(user);
+    if (gmBranches && !gmBranches.includes(branch.id)) {
+      return NextResponse.json({ error: 'คุณไม่มีสิทธิ์เข้าถึงสาขานี้' }, { status: 403 });
+    }
+
     if (user.role === 'GM' && user.companyId && user.companyId !== branch.companyId) {
       return NextResponse.json({ error: 'คุณไม่มีสิทธิ์เข้าถึงสาขานี้' }, { status: 403 });
     }
@@ -87,6 +93,11 @@ export async function PATCH(
 
     if (!branch) {
       return NextResponse.json({ error: 'ไม่พบสาขานี้' }, { status: 404 });
+    }
+
+    const gmBranches = getGmManagedBranchIds(user);
+    if (gmBranches && !gmBranches.includes(branch.id)) {
+      return NextResponse.json({ error: 'คุณสามารถแก้ไขได้เฉพาะสาขาที่ดูแลรับผิดชอบเท่านั้น' }, { status: 403 });
     }
 
     if (user.role === 'GM' && user.companyId && user.companyId !== branch.companyId) {
@@ -194,6 +205,9 @@ export async function DELETE(
         { status: 400 }
       );
     }
+
+    // Remove UserBranch mappings for this branch before deleting
+    await prisma.userBranch.deleteMany({ where: { branchId: id } });
 
     // Delete branch users or unassign branch
     if (branch._count.users > 0) {

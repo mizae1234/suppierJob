@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { getGmManagedBranchIds } from '@/lib/session';
 import type { Prisma } from '@prisma/client';
 
 const MAX_IMPORT_ROWS = 5000;
@@ -67,13 +68,17 @@ export async function POST(request: NextRequest) {
     let effectiveDefaultCompanyId = defaultCompanyId || allCompanies[0]?.id;
     let effectiveDefaultBranchId = defaultBranchId || allBranches[0]?.id;
 
+    const gmBranches = getGmManagedBranchIds(user);
     const isBranchUser = user.role === 'ADMIN' || Boolean(user.branchId);
 
     if (isBranchUser) {
       if (user.companyId) effectiveDefaultCompanyId = user.companyId;
       if (user.branchId) effectiveDefaultBranchId = user.branchId;
-    } else if (user.role === 'GM' && user.companyId) {
-      effectiveDefaultCompanyId = user.companyId;
+    } else if (user.role === 'GM') {
+      if (user.companyId) effectiveDefaultCompanyId = user.companyId;
+      if (gmBranches && (!effectiveDefaultBranchId || !gmBranches.includes(effectiveDefaultBranchId))) {
+        effectiveDefaultBranchId = gmBranches[0];
+      }
     }
 
     let createdCount = 0;
@@ -156,7 +161,9 @@ export async function POST(request: NextRequest) {
           );
 
           if (matchedBranch) {
-            targetBranchId = matchedBranch.id;
+            if (!gmBranches || gmBranches.includes(matchedBranch.id)) {
+              targetBranchId = matchedBranch.id;
+            }
           }
         }
       }
@@ -195,7 +202,12 @@ export async function POST(request: NextRequest) {
         if (user.branchId) return existing.currentBranchId === user.branchId;
         return !!user.companyId && existing.companyId === user.companyId;
       }
-      if (user.role === 'GM') return !user.companyId || existing.companyId === user.companyId;
+      if (user.role === 'GM') {
+        if (gmBranches) {
+          return Boolean(existing.currentBranchId) && gmBranches.includes(existing.currentBranchId!);
+        }
+        return !user.companyId || existing.companyId === user.companyId;
+      }
       return false;
     };
 

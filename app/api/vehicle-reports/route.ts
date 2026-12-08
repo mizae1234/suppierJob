@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { getGmManagedBranchIds } from '@/lib/session';
 import { Prisma } from '@prisma/client';
 
 /**
@@ -26,16 +27,25 @@ export async function GET(request: NextRequest) {
     const jobWhere: Prisma.JobWhereInput = {};
 
     // Role isolation
+    const gmBranches = getGmManagedBranchIds(user);
     if (user.role === 'SUPPLIER') {
       jobWhere.supplierId = user.supplierId || 'none';
-    } else if (user.role === 'GM' && user.companyId) {
-      jobWhere.companyId = user.companyId;
+    } else if (user.role === 'GM') {
+      if (gmBranches) {
+        jobWhere.OR = [
+          { branchId: { in: gmBranches } },
+          { pickupBranchId: { in: gmBranches } },
+          { destBranchId: { in: gmBranches } },
+        ];
+      } else if (user.companyId) {
+        jobWhere.companyId = user.companyId;
+      }
     } else if (user.role === 'ADMIN' && user.companyId) {
       jobWhere.companyId = user.companyId;
     }
 
     // Filters — ห้ามทับค่าที่จำกัดตาม role (กัน IDOR)
-    const canPickCompany = user.role === 'MASTER' || (user.role === 'GM' && !user.companyId);
+    const canPickCompany = user.role === 'MASTER' || (user.role === 'GM' && !user.companyId && !gmBranches);
     const canPickSupplier = user.role !== 'SUPPLIER';
     if (companyId && canPickCompany) jobWhere.companyId = companyId;
     if (supplierId && canPickSupplier) jobWhere.supplierId = supplierId;

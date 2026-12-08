@@ -72,8 +72,13 @@ export default function CreateVehicleSlidePage() {
     });
   }, [suppliers]);
 
-  // Branches filtered by selected company context
+  // Branches filtered by selected company context (and GM managed branches if scoped)
   const availableBranches = useMemo(() => {
+    if (currentRole === 'GM' && authUser?.managedBranchIds && authUser.managedBranchIds.length > 0) {
+      const allowed = new Set(authUser.managedBranchIds);
+      const gmFiltered = branches.filter((b) => allowed.has(b.id));
+      if (gmFiltered.length > 0) return gmFiltered;
+    }
     if (currentCompany === 'ALL') return branches;
     const companyObj = companies.find((c) => c.code === currentCompany);
     if (!companyObj) return branches;
@@ -81,7 +86,7 @@ export default function CreateVehicleSlidePage() {
       (b) => b.companyId === companyObj.id || (currentCompany === 'EV7' && (b.code === 'GI06' || b.code?.startsWith('EV7')))
     );
     return filtered.length > 0 ? filtered : branches;
-  }, [branches, companies, currentCompany]);
+  }, [branches, companies, currentCompany, currentRole, authUser?.managedBranchIds]);
 
   // Branch selection for Origin
   const [rawSelectedOriginBranchId, setSelectedOriginBranchId] = useState<string>(

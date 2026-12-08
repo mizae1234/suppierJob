@@ -595,10 +595,31 @@ export default function UserManagementPage() {
                               <Building2 className="w-3.5 h-3.5" />
                             </div>
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-gray-900 leading-tight truncate" title={user.company?.name || ''}>
-                                {user.company?.name || user.company?.code || 'ไม่ระบุบริษัท'}
-                              </p>
-                              <p className="text-[10px] text-gray-400">สำนักงานใหญ่ ({user.company?.code || 'Admin'})</p>
+                              {user.managedBranches && user.managedBranches.length > 0 ? (
+                                <>
+                                  <div className="flex flex-wrap gap-1">
+                                    {user.managedBranches.map(({ branch }) => (
+                                      <span
+                                        key={branch.id}
+                                        title={branch.name}
+                                        className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 font-mono text-[10px] font-bold"
+                                      >
+                                        {branch.code}
+                                      </span>
+                                    ))}
+                                  </div>
+                                  <p className="text-[10px] text-gray-400 mt-0.5 truncate">
+                                    GM {user.managedBranches.length} สาขา • {user.company?.code || 'GI'}
+                                  </p>
+                                </>
+                              ) : (
+                                <>
+                                  <p className="text-xs font-bold text-gray-900 leading-tight truncate" title={user.company?.name || ''}>
+                                    {user.company?.name || user.company?.code || 'ไม่ระบุบริษัท'}
+                                  </p>
+                                  <p className="text-[10px] text-gray-400">ทุกสาขาในบริษัท ({user.company?.code || 'GM'})</p>
+                                </>
+                              )}
                             </div>
                           </div>
                         )}

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { getGmManagedBranchIds } from '@/lib/session';
 import { Prisma } from '@prisma/client';
 import { getFailedAttemptFee, SLIDE_COMPLETION_FAILED_ATTEMPT } from '@/lib/slide-failed-attempt';
 import { createInvoiceSchema, parseBody } from '@/lib/validation';
@@ -77,10 +78,21 @@ export async function GET(request: NextRequest) {
     const where: Prisma.InvoiceWhereInput = {};
 
     // ─── Enforce Tenant & Role Isolation ─────────────────
+    const gmBranches = getGmManagedBranchIds(user);
     if (user.role === 'SUPPLIER') {
       where.supplierId = user.supplierId || 'none';
     } else if (user.role === 'GM') {
-      if (user.companyId) {
+      if (gmBranches) {
+        where.jobs = {
+          some: {
+            OR: [
+              { branchId: { in: gmBranches } },
+              { pickupBranchId: { in: gmBranches } },
+              { destBranchId: { in: gmBranches } },
+            ],
+          },
+        };
+      } else if (user.companyId) {
         where.companyId = user.companyId;
       } else if (companyId) {
         where.companyId = companyId;
@@ -232,6 +244,19 @@ export async function POST(request: NextRequest) {
       const wrongCompany = jobs.filter(j => j.companyId !== companyId);
       if (wrongCompany.length > 0) {
         throw new InvoiceValidationError('ไม่สามารถรวมงานข้ามบริษัทได้');
+      }
+
+      const gmManagedBranches = getGmManagedBranchIds(user);
+      if (gmManagedBranches) {
+        const outOfScopeJobs = jobs.filter(
+          (j) =>
+            !gmManagedBranches.includes(j.branchId) &&
+            !(j.pickupBranchId && gmManagedBranches.includes(j.pickupBranchId)) &&
+            !(j.destBranchId && gmManagedBranches.includes(j.destBranchId))
+        );
+        if (outOfScopeJobs.length > 0) {
+          throw new InvoiceValidationError('คุณไม่มีสิทธิ์ออกใบวางบิลสำหรับงานนอกสาขาที่ดูแลรับผิดชอบ', 403);
+        }
       }
 
       const wrongSupplier = jobs.filter(j => j.supplierId !== supplierId);

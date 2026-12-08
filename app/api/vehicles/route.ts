@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/auth';
+import { getGmManagedBranchIds } from '@/lib/session';
 import { Prisma } from '@prisma/client';
 import { getActiveJobsByVin } from '@/lib/active-jobs';
 
@@ -22,6 +23,7 @@ export async function GET(request: NextRequest) {
     const where: Prisma.VehicleWhereInput = {};
 
     // Enforce Tenant Isolation
+    const gmBranches = getGmManagedBranchIds(user);
     if (user.role === 'ADMIN') {
       if (scope !== 'all') {
         if (user.companyId) where.companyId = user.companyId;
@@ -34,12 +36,22 @@ export async function GET(request: NextRequest) {
       // หมายเหตุ: เมื่อ scope=all ยังอนุญาตให้ ADMIN (แอดมินสาขา) เห็นรถข้ามบริษัทในเครือเพื่อให้สั่งสไลด์ข้ามบริษัท (เช่น GI ↔ EV7) ได้
       // แต่จะตัดฟิลด์ภายในและรายละเอียดงานค้างของรถต่างบริษัทออกก่อนส่งกลับ (ดูด้านล่าง)
     } else if (user.role === 'GM') {
-      if (user.companyId) {
-        where.companyId = user.companyId;
-      } else if (companyId) {
-        where.companyId = companyId;
+      if (gmBranches) {
+        if (scope !== 'all') {
+          if (branchId) {
+            where.currentBranchId = gmBranches.includes(branchId) ? branchId : '__none__';
+          } else {
+            where.currentBranchId = { in: gmBranches };
+          }
+        }
+      } else {
+        if (user.companyId) {
+          where.companyId = user.companyId;
+        } else if (companyId) {
+          where.companyId = companyId;
+        }
+        if (branchId && scope !== 'all') where.currentBranchId = branchId;
       }
-      if (branchId && scope !== 'all') where.currentBranchId = branchId;
     } else if (user.role === 'MASTER') {
       if (companyId) where.companyId = companyId;
       if (branchId && scope !== 'all') where.currentBranchId = branchId;
