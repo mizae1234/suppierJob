@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { D365Error, fetchWithTimeout, getD365Config, getD365Token } from './client';
+import { resolveBranchGmInspector, resolvePoAdminName } from './po';
 
 /**
  * D365 Receive GR (Goods Receipt) — Custom Service `RecieveConfirmation`
@@ -99,6 +100,7 @@ export function buildGrPayload(input: {
   vendorCode: string;
   jobType: string;
   admin?: string | null;
+  inspector?: string | null;
   approval?: string | null;
   lines: GrLineSource[];
 }): D365GrPayload {
@@ -114,7 +116,7 @@ export function buildGrPayload(input: {
         Type: 'Purchase',
         Admin: (input.admin || '').trim().slice(0, 100),
         Buyer: '',
-        Inspector: '',
+        Inspector: (input.inspector || '').trim().slice(0, 100),
         Approval: (input.approval || '').trim().slice(0, 100),
         Line: input.lines.map((l, idx) => ({
           ItemName: itemName,
@@ -342,6 +344,17 @@ export async function sendJobToD365GoodsReceipt(
     );
   }
 
+  // หาสาขาที่เปิด PO (ตาม companyCode ของ PO) เพื่อดึงชื่อ GM ประจำสาขาสำหรับ Inspector & Approval
+  // และดึงชื่อผู้สั่งงาน (Display Name) สำหรับ Admin
+  const poBranch = await prisma.branch.findFirst({
+    where: { code: company.toUpperCase() },
+    select: { id: true },
+  });
+  const [adminName, gmName] = await Promise.all([
+    resolvePoAdminName({ requestedById: job.requestedById, requestedBy: job.requestedBy }),
+    resolveBranchGmInspector(poBranch?.id || job.branchId),
+  ]);
+
   const payload = buildGrPayload({
     company,
     poNumber: job.d365PoNumber,
@@ -349,8 +362,9 @@ export async function sendJobToD365GoodsReceipt(
     receivedDate: job.invoice.invoiceDate,
     vendorCode,
     jobType: job.jobType,
-    admin: job.requestedBy,
-    approval: job.approvedBy,
+    admin: adminName,
+    inspector: gmName,
+    approval: gmName,
     lines,
   });
   const payloadJson = JSON.stringify(payload);

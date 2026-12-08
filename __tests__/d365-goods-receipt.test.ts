@@ -44,8 +44,9 @@ describe('d365/goods-receipt (RecieveConfirmation)', () => {
         receivedDate: new Date('2026-12-03T08:30:00.000Z'),
         vendorCode: 'V000372',
         jobType: 'CAR_WASH',
-        admin: 'นายสร้างงาน',
-        approval: 'สาขา GI (Admin)',
+        admin: 'เจ้าหน้าที่สาขากาญจนาภิเษก',
+        inspector: 'กันยา เขียวคำปัน',
+        approval: 'กันยา เขียวคำปัน',
         lines: extractGrLinesFromPoPayload(samplePoPayload).slice(0, 1),
       });
 
@@ -58,10 +59,10 @@ describe('d365/goods-receipt (RecieveConfirmation)', () => {
             ReceivedNo: 'INV-GI-2612-6726831',
             VendorCode: 'V000372',
             Type: 'Purchase',
-            Admin: 'นายสร้างงาน',
+            Admin: 'เจ้าหน้าที่สาขากาญจนาภิเษก',
             Buyer: '',
-            Inspector: '',
-            Approval: 'สาขา GI (Admin)',
+            Inspector: 'กันยา เขียวคำปัน',
+            Approval: 'กันยา เขียวคำปัน',
             Line: [
               {
                 ItemName: 'บริการล้างรถ',
