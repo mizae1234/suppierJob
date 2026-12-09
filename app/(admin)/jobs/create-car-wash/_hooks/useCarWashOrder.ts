@@ -67,6 +67,9 @@ export function useCarWashOrder() {
   // Selected supplier (starts empty, user must choose)
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>('');
 
+  // Branch filter in vehicle picker dropdown ('ALL' = ทุกสาขาที่ผู้ใช้มีสิทธิ์เข้าถึง)
+  const [selectedBranchFilter, setSelectedBranchFilter] = useState<string>('ALL');
+
   // Selected vehicle items list
   const [selectedItems, setSelectedItems] = useState<SelectedWashItem[]>([]);
 
@@ -116,10 +119,16 @@ export function useCarWashOrder() {
     return filtered.length > 0 ? filtered : supplierServices;
   }, [supplierServices, carCategory]);
 
-  // Branches filtered by selected company context (and GM managed branches if scoped)
+  // Branches filtered by selected company context (and GM managed branches / ADMIN own branch if scoped)
+  const authUserBranchId = authUser?.branchId;
+  const authUserManagedBranchIds = authUser?.managedBranchIds;
   const availableBranches = useMemo(() => {
-    if (currentRole === 'GM' && authUser?.managedBranchIds && authUser.managedBranchIds.length > 0) {
-      const allowed = new Set(authUser.managedBranchIds);
+    if (currentRole === 'ADMIN' && authUserBranchId) {
+      const ownBranch = branches.filter(b => b.id === authUserBranchId);
+      if (ownBranch.length > 0) return ownBranch;
+    }
+    if (currentRole === 'GM' && authUserManagedBranchIds && authUserManagedBranchIds.length > 0) {
+      const allowed = new Set(authUserManagedBranchIds);
       const gmFiltered = branches.filter(b => allowed.has(b.id));
       if (gmFiltered.length > 0) return gmFiltered;
     }
@@ -130,10 +139,17 @@ export function useCarWashOrder() {
       b => b.companyId === companyObj.id || (currentCompany === 'EV7' && (b.code === 'GI06' || b.code?.startsWith('EV7')))
     );
     return filtered.length > 0 ? filtered : branches;
-  }, [branches, companies, currentCompany, currentRole, authUser?.managedBranchIds]);
+  }, [branches, companies, currentCompany, currentRole, authUserBranchId, authUserManagedBranchIds]);
 
-  // Branch selection — GM/Master pick from available branches, Admin (แอดมินสาขา) uses their own
-  const authUserBranchId = authUser?.branchId;
+  // Branch selection — ADMIN uses their own branch; GM/Master follow dropdown filter or selected vehicle's branch
+  const effectiveBranchFilter = useMemo(() => {
+    if (selectedBranchFilter === 'ALL') return 'ALL';
+    if (carCategory === 'SERVICE') {
+      return branches.some(b => b.id === selectedBranchFilter) ? selectedBranchFilter : 'ALL';
+    }
+    return availableBranches.some(b => b.id === selectedBranchFilter) ? selectedBranchFilter : 'ALL';
+  }, [selectedBranchFilter, carCategory, branches, availableBranches]);
+
   const selectedBranchId = useMemo(() => {
     if (branches.length === 0) return currentBranchId || '';
     if (currentRole === 'ADMIN') {
@@ -145,16 +161,23 @@ export function useCarWashOrder() {
         ''
       );
     }
+    if (effectiveBranchFilter !== 'ALL' && branches.some(b => b.id === effectiveBranchFilter)) {
+      return effectiveBranchFilter;
+    }
+    const firstItemBranchId = selectedItems[0]?.currentBranchId;
+    if (firstItemBranchId && branches.some(b => b.id === firstItemBranchId)) {
+      return firstItemBranchId;
+    }
     if (currentBranchId && branches.find(b => b.id === currentBranchId)) {
       return currentBranchId;
     }
     return availableBranches[0]?.id || branches[0]?.id || '';
-  }, [branches, availableBranches, currentRole, currentBranchId, authUserBranchId]);
+  }, [branches, availableBranches, currentRole, currentBranchId, authUserBranchId, effectiveBranchFilter, selectedItems]);
 
-  // Clear selected items when active branch changes (non-ADMIN branch roles)
-  const [prevBranchId, setPrevBranchId] = useState<string>(selectedBranchId);
-  if (prevBranchId !== selectedBranchId) {
-    setPrevBranchId(selectedBranchId);
+  // Clear selected items when global header branch changes (non-ADMIN branch roles)
+  const [prevGlobalBranchId, setPrevGlobalBranchId] = useState<string>(currentBranchId);
+  if (prevGlobalBranchId !== currentBranchId) {
+    setPrevGlobalBranchId(currentBranchId);
     if (currentRole !== 'ADMIN' && selectedItems.length > 0) {
       setSelectedItems([]);
     }
@@ -187,9 +210,14 @@ export function useCarWashOrder() {
     return getBranchShortLabel(matched?.code || code, matched?.name);
   };
 
+  const isViewingAllBranches = currentRole !== 'ADMIN' && effectiveBranchFilter === 'ALL' && selectedItems.length === 0;
   const hasOrderingBranchVendorCode = Boolean(
     selectedSupplier &&
-      (selectedBranch
+      (isViewingAllBranches
+        ? (availableBranches.length > 0
+            ? availableBranches.some(b => Boolean(getSupplierVendorCode(selectedSupplier, b)))
+            : Boolean(selectedSupplier.vendorCodes && selectedSupplier.vendorCodes.length > 0))
+        : selectedBranch
         ? getSupplierVendorCode(selectedSupplier, selectedBranch)
         : selectedSupplier.vendorCodes && selectedSupplier.vendorCodes.length > 0)
   );
@@ -586,9 +614,14 @@ export function useCarWashOrder() {
   return {
     currentRole,
     vehicles,
+    branches,
+    availableBranches,
     // Branch & Supplier
     selectedBranchId,
     selectedBranch,
+    selectedBranchFilter: effectiveBranchFilter,
+    setSelectedBranchFilter,
+    isViewingAllBranches,
     lockedOwnerBranchCode,
     poOwnerBranch,
     washSuppliers,

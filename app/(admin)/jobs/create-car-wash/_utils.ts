@@ -108,6 +108,7 @@ export const createWashItemFromVehicle = (
     washReason: carCategory === 'NEW_CAR' ? 'ก่อนส่งมอบให้ลูกค้า' : 'หลังการซ่อมบำรุง',
     remarks: '',
     d365SiteId: vehicle.d365SiteId || undefined,
+    currentBranchId: vehicle.currentBranchId || undefined,
     ownerBranchCode,
   };
 };

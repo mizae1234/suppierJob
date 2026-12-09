@@ -28,8 +28,11 @@ export default function CreateCarWashPage() {
 
   const picker = useVehiclePicker({
     vehicles: order.vehicles,
+    branches: order.branches,
+    availableBranches: order.availableBranches,
     selectedBranchId: order.selectedBranchId,
     selectedBranchCode: order.selectedBranch?.code,
+    selectedBranchFilter: order.selectedBranchFilter,
     lockedOwnerBranchCode: order.lockedOwnerBranchCode,
     carCategory: order.carCategory,
     selectedItems: order.selectedItems,
@@ -87,11 +90,13 @@ export default function CreateCarWashPage() {
             stepNumber={1}
             title="เลือก Supplier คู่ค้า"
             themeColor={theme.primary}
-            currentBranchId={order.poOwnerBranch?.id}
-            currentBranchCode={order.poOwnerBranch?.code}
-            currentBranchName={order.poOwnerBranch?.name}
+            currentBranchId={order.isViewingAllBranches ? undefined : order.poOwnerBranch?.id}
+            currentBranchCode={order.isViewingAllBranches ? undefined : order.poOwnerBranch?.code}
+            currentBranchName={order.isViewingAllBranches ? undefined : order.poOwnerBranch?.name}
           />
-          <D365VendorWarning supplier={order.selectedSupplier} branch={order.poOwnerBranch} />
+          {!order.isViewingAllBranches && (
+            <D365VendorWarning supplier={order.selectedSupplier} branch={order.poOwnerBranch} />
+          )}
 
           {/* Step 2: Choose Car Category (รถใหม่ vs รถที่มา Service) */}
           <CarCategorySelector
@@ -123,6 +128,10 @@ export default function CreateCarWashPage() {
             selectedVins={selectedVins}
             selectedCount={order.selectedItems.length}
             picker={{
+              selectedBranchFilter: order.selectedBranchFilter,
+              onBranchFilterChange: order.setSelectedBranchFilter,
+              branchFilterOptions: picker.branchFilterOptions,
+              availableStockCount: picker.availableStockCount,
               searchTags: picker.searchTags,
               onSearchTagsChange: picker.setSearchTags,
               isSearchingGlobal: picker.isSearchingGlobal,

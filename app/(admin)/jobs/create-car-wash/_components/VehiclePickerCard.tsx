@@ -2,6 +2,7 @@
 
 import React from 'react';
 import {
+  Building2,
   Check,
   FileText,
   Loader2,
@@ -13,12 +14,17 @@ import {
   X,
 } from 'lucide-react';
 import TagSearch from '@/components/ui/TagSearch';
+import { CustomDropdown, type DropdownOption } from '@/components/ui/CustomDropdown';
 import { normalizeBranchCode, resolveEffectiveOwnerBranchCode } from '@/lib/job-owner-branch';
 import { UserRole, Vehicle } from '@/types';
 import { CarCategory, CustomServiceVehicleInput } from '../_types';
 import { getBranchShortLabel } from '../_utils';
 
 interface VehiclePickerState {
+  selectedBranchFilter: string;
+  onBranchFilterChange: (val: string) => void;
+  branchFilterOptions: DropdownOption[];
+  availableStockCount: number;
   searchTags: string[];
   onSearchTagsChange: (tags: string[]) => void;
   isSearchingGlobal: boolean;
@@ -69,6 +75,10 @@ export function VehiclePickerCard({
   cancelState,
 }: VehiclePickerCardProps) {
   const {
+    selectedBranchFilter,
+    onBranchFilterChange,
+    branchFilterOptions,
+    availableStockCount,
     searchTags,
     onSearchTagsChange,
     isSearchingGlobal,
@@ -118,6 +128,32 @@ export function VehiclePickerCard({
         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/70 shadow-2xs shrink-0 whitespace-nowrap">
           เลือกแล้ว <span className="font-extrabold text-[#0f5238]">{selectedCount}</span> คัน
         </span>
+      </div>
+
+      {/* Filter by Branch */}
+      <div className="flex flex-col gap-1.5">
+        <label className="text-[11px] font-semibold text-gray-600 flex items-center justify-between">
+          <span className="flex items-center gap-1.5">
+            <Building2 className="w-3.5 h-3.5 text-emerald-700" />
+            <span>สาขาที่รถจอดอยู่:</span>
+          </span>
+          {selectedBranchFilter !== 'ALL' && (
+            <button
+              type="button"
+              onClick={() => onBranchFilterChange('ALL')}
+              className="text-[10px] text-emerald-700 hover:underline font-semibold cursor-pointer"
+            >
+              ดูรถทุกสาขา ({availableStockCount} คัน)
+            </button>
+          )}
+        </label>
+        <CustomDropdown
+          options={branchFilterOptions}
+          value={selectedBranchFilter}
+          onChange={onBranchFilterChange}
+          placeholder="เลือกสาขาที่รถจอดอยู่"
+          className="w-full text-xs"
+        />
       </div>
 
       {/* Scope info & Quick Add Bar when SERVICE */}
@@ -377,7 +413,7 @@ export function VehiclePickerCard({
                         <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-bold shrink-0 whitespace-nowrap">
                           รถลูกค้า
                         </span>
-                      ) : isOtherBranch ? (
+                      ) : isOtherBranch || (selectedBranchFilter === 'ALL' && (v.currentBranchCode || v.currentBranchName)) ? (
                         <span
                           className="text-[9px] px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 font-semibold shrink-0"
                           title={

@@ -1,16 +1,21 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { Building2 } from 'lucide-react';
+import type { DropdownOption } from '@/components/ui/CustomDropdown';
 import { useToast } from '@/components/ui/Toast';
 import { resolveEffectiveOwnerBranchCode } from '@/lib/job-owner-branch';
-import { Vehicle } from '@/types';
+import { Branch, Vehicle } from '@/types';
 import { CarCategory, SelectedWashItem, SupplierServiceOption } from '../_types';
 import { createWashItemFromVehicle, getBranchShortLabel } from '../_utils';
 
 interface UseVehiclePickerParams {
   vehicles: Vehicle[];
+  branches: Branch[];
+  availableBranches: Branch[];
   selectedBranchId: string;
   selectedBranchCode?: string;
+  selectedBranchFilter: string;
   lockedOwnerBranchCode: string | null;
   carCategory: CarCategory;
   selectedItems: SelectedWashItem[];
@@ -21,8 +26,11 @@ interface UseVehiclePickerParams {
 
 export function useVehiclePicker({
   vehicles,
+  branches,
+  availableBranches,
   selectedBranchId,
   selectedBranchCode,
+  selectedBranchFilter,
   lockedOwnerBranchCode,
   carCategory,
   selectedItems,
@@ -44,10 +52,26 @@ export function useVehiclePicker({
   const [showAddServiceModal, setShowAddServiceModal] = useState(false);
   const [addServiceInitialTerm, setAddServiceInitialTerm] = useState('');
 
-  // Branch vehicles (only vehicles currently in stock at selected branch)
+  // Scoped stock vehicles across all accessible branches (excluding OUT_OF_STOCK)
+  const scopedStockVehicles = useMemo(() => {
+    const allowedIds =
+      availableBranches.length > 0
+        ? new Set(availableBranches.map(b => b.id))
+        : selectedBranchId
+        ? new Set([selectedBranchId])
+        : null;
+    return vehicles.filter(
+      v => v.status !== 'OUT_OF_STOCK' && (!allowedIds || allowedIds.has(v.currentBranchId))
+    );
+  }, [vehicles, availableBranches, selectedBranchId]);
+
+  // Branch vehicles prioritized for SERVICE mode
   const branchStockVehicles = useMemo(() => {
-    return vehicles.filter(v => v.currentBranchId === selectedBranchId && v.status !== 'OUT_OF_STOCK');
-  }, [vehicles, selectedBranchId]);
+    if (selectedBranchFilter !== 'ALL') {
+      return scopedStockVehicles.filter(v => v.currentBranchId === selectedBranchFilter);
+    }
+    return scopedStockVehicles;
+  }, [scopedStockVehicles, selectedBranchFilter]);
 
   // Preload all vehicles across all branches when carCategory === 'SERVICE'
   useEffect(() => {
@@ -149,9 +173,45 @@ export function useVehiclePicker({
     return combined;
   }, [carCategory, branchStockVehicles, allSystemVehicles, globalServerVehicles, searchTags.length, vehicles]);
 
-  // Filtered available vehicles by search tags
+  // Base vehicle pool before branch dropdown & tag search (used to compute branch counts)
+  const baseVehiclesPool = useMemo(() => {
+    return carCategory === 'NEW_CAR' ? scopedStockVehicles : availableVehicles;
+  }, [carCategory, scopedStockVehicles, availableVehicles]);
+
+  // Dropdown options for branch filter (matching Vehicle Slide picker)
+  const branchFilterOptions: DropdownOption[] = useMemo(() => {
+    const totalCount = baseVehiclesPool.length;
+    const targetBranches = carCategory === 'SERVICE' ? branches : availableBranches;
+    const allOption: DropdownOption = {
+      value: 'ALL',
+      label: 'ทุกสาขา (All Branches)',
+      badge: `${totalCount} คัน`,
+      badgeClass: 'bg-emerald-100 text-emerald-800 font-bold',
+      icon: Building2,
+    };
+
+    const list: DropdownOption[] = targetBranches.map(b => {
+      const count = baseVehiclesPool.filter(v => v.currentBranchId === b.id).length;
+      return {
+        value: b.id,
+        label: b.name,
+        sublabel: b.code ? `รหัส: ${b.code}` : undefined,
+        badge: `${count} คัน`,
+        badgeClass:
+          count > 0 ? 'bg-gray-100 text-gray-800 font-semibold' : 'bg-gray-50 text-gray-400',
+        dot: b.code.startsWith('EV7') || b.code === 'GI06' ? '#0f5238' : '#3b82f6',
+      };
+    });
+
+    return [allOption, ...list];
+  }, [baseVehiclesPool, carCategory, branches, availableBranches]);
+
+  // Filtered available vehicles by branch filter + search tags
   const filteredVehicles = useMemo(() => {
-    const listToFilter = carCategory === 'NEW_CAR' ? branchStockVehicles : availableVehicles;
+    const listToFilter =
+      selectedBranchFilter !== 'ALL'
+        ? baseVehiclesPool.filter(v => v.currentBranchId === selectedBranchFilter)
+        : baseVehiclesPool;
     if (searchTags.length === 0) return listToFilter;
 
     return listToFilter.filter(v => {
@@ -160,10 +220,18 @@ export function useVehiclePicker({
         const vinClean = v.vin.toLowerCase().replace(/[\s\-.]/g, '');
         const plateClean = (v.licensePlate || '').toLowerCase().replace(/[\s\-.]/g, '');
         const modelClean = v.model.toLowerCase().replace(/[\s\-.]/g, '');
-        return vinClean.includes(term) || plateClean.includes(term) || modelClean.includes(term);
+        const branchCodeClean = (v.currentBranchCode || '').toLowerCase().replace(/[\s\-.]/g, '');
+        const branchNameClean = (v.currentBranchName || '').toLowerCase().replace(/[\s\-.]/g, '');
+        return (
+          vinClean.includes(term) ||
+          plateClean.includes(term) ||
+          modelClean.includes(term) ||
+          branchCodeClean.includes(term) ||
+          branchNameClean.includes(term)
+        );
       });
     });
-  }, [availableVehicles, branchStockVehicles, carCategory, searchTags]);
+  }, [baseVehiclesPool, selectedBranchFilter, searchTags]);
 
   // Cars with unfinished work can't be picked (select-all skips them)
   const selectableVehicles = useMemo(
@@ -253,6 +321,8 @@ export function useVehiclePicker({
   return {
     searchTags,
     setSearchTags,
+    branchFilterOptions,
+    availableStockCount: baseVehiclesPool.length,
     isSearchingGlobal,
     filteredVehicles,
     selectableVehicles: compatibleSelectableVehicles,

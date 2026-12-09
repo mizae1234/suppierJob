@@ -40,6 +40,8 @@ export interface SelectedWashItem {
   d365SiteId?: string;
   d365WarehouseId?: string;
   d365ItemId?: string;
+  /** รหัสสาขาที่รถจอดอยู่ (Branch.id) */
+  currentBranchId?: string;
   /** รหัสสาขาเจ้าของรถต้นสังกัดที่ใช้เปิด PO ใน D365 (เช่น GI01) */
   ownerBranchCode?: string;
 }
