@@ -293,6 +293,7 @@ export interface D365PurchaseOrderPayload {
   FloorPlanId?: string;
   PaymentType?: string;
   PoDMS?: string;
+  ReceiveDMS?: string;
   PoGiCore: string;
   SiteId: string;
   ValueDate: string;
@@ -674,6 +675,7 @@ export async function sendJobToD365PurchaseOrder(
     FloorPlanId: '',
     PaymentType: resolveD365PoPaymentType(paymentTerms), // ตอนนี้ส่ง "" (D365_SEND_PAYMENT_TYPE=false) — เมื่อ D365 เปิดรองรับตาม Spec แล้วตั้ง D365_SEND_PAYMENT_TYPE=true เพื่อส่ง 7D/15D/30D/45D/60D/90D/Cash/IMMEDIATE
     PoDMS: job.jobNumber, // D365 บังคับต้องมีค่า (ห้ามว่าง) — ใช้เลขที่ใบงานเดียวกับ PoGiCore
+    ReceiveDMS: '',
     PoGiCore: job.jobNumber,
     SiteId: d365Company,
     VendorAccount: vendorAccount,
