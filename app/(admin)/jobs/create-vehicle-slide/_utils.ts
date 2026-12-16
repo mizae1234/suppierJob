@@ -25,6 +25,8 @@ export interface SlideJobValidationInput {
   customDest: CustomDestPoint | null;
   selectedSupplierId: string;
   hasVendorCode: boolean;
+  pickupDateTime: string;
+  deliveryDateTime: string;
   contactPhone: string;
   isManualPricing: boolean;
   manualDistance: number;
@@ -63,6 +65,12 @@ export function validateSlideJobForm(
       message: 'ไม่สามารถสั่งงานได้ — ต้องเลือก Supplier ที่มีรหัส Vendor D365 ของสาขานี้เท่านั้น',
       type: 'error',
     };
+  }
+  if (!input.pickupDateTime.trim()) {
+    return { message: 'กรุณาระบุวันและเวลารับรถ', type: 'warning' };
+  }
+  if (!input.deliveryDateTime.trim()) {
+    return { message: 'กรุณาระบุกำหนดเวลาส่งมอบ', type: 'warning' };
   }
   if (input.contactPhone.replace(/\D/g, '').length !== 10) {
     return { message: 'กรุณากรอกเบอร์โทรผู้ติดต่อให้ครบ 10 หลัก', type: 'warning' };

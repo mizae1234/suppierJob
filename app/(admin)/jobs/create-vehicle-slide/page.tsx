@@ -27,7 +27,6 @@ import {
 import type { ScheduleContactValues } from './_types';
 import {
   buildSlideJobPayload,
-  getDefaultDateTimeInput,
   validateSlideJobForm,
 } from './_utils';
 import { useSlideRoute } from './_hooks/useSlideRoute';
@@ -73,9 +72,10 @@ export default function CreateVehicleSlidePage() {
   }, [suppliers]);
 
   // Branches filtered by selected company context (and GM managed branches if scoped)
+  const managedBranchIds = authUser?.managedBranchIds;
   const availableBranches = useMemo(() => {
-    if (currentRole === 'GM' && authUser?.managedBranchIds && authUser.managedBranchIds.length > 0) {
-      const allowed = new Set(authUser.managedBranchIds);
+    if (currentRole === 'GM' && managedBranchIds && managedBranchIds.length > 0) {
+      const allowed = new Set(managedBranchIds);
       const gmFiltered = branches.filter((b) => allowed.has(b.id));
       if (gmFiltered.length > 0) return gmFiltered;
     }
@@ -86,7 +86,7 @@ export default function CreateVehicleSlidePage() {
       (b) => b.companyId === companyObj.id || (currentCompany === 'EV7' && (b.code === 'GI06' || b.code?.startsWith('EV7')))
     );
     return filtered.length > 0 ? filtered : branches;
-  }, [branches, companies, currentCompany, currentRole, authUser?.managedBranchIds]);
+  }, [branches, companies, currentCompany, currentRole, managedBranchIds]);
 
   // Branch selection for Origin
   const [rawSelectedOriginBranchId, setSelectedOriginBranchId] = useState<string>(
@@ -120,8 +120,8 @@ export default function CreateVehicleSlidePage() {
 
   // Schedule & contact form state
   const [scheduleContact, setScheduleContact] = useState<ScheduleContactValues>(() => ({
-    pickupDateTime: getDefaultDateTimeInput(2),
-    deliveryDateTime: getDefaultDateTimeInput(6),
+    pickupDateTime: '',
+    deliveryDateTime: '',
     contactPerson: '',
     contactPhone: '',
     transferReason: '',
@@ -250,6 +250,8 @@ export default function CreateVehicleSlidePage() {
       customDest: route.customDest,
       selectedSupplierId,
       hasVendorCode,
+      pickupDateTime: scheduleContact.pickupDateTime,
+      deliveryDateTime: scheduleContact.deliveryDateTime,
       contactPhone: scheduleContact.contactPhone,
       isManualPricing: pricing.isManualPricing,
       manualDistance: pricing.manualDistance,
