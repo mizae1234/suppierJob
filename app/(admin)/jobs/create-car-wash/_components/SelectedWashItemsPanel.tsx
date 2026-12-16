@@ -49,7 +49,6 @@ export function SelectedWashItemsPanel({
   themeBgSoft,
 }: SelectedWashItemsPanelProps) {
   const [openWashTypeVin, setOpenWashTypeVin] = useState<string | null>(null);
-  const [openWashReasonVin, setOpenWashReasonVin] = useState<string | null>(null);
 
   const sharedReason =
     selectedItems.length > 0 &&
@@ -108,31 +107,22 @@ export function SelectedWashItemsPanel({
             </p>
           </div>
         ) : (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3">
             {selectedItems.map((item, idx) => (
               <WashItemCard
                 key={item.vin}
                 item={item}
                 index={idx}
-                totalSelected={selectedItems.length}
                 carCategory={carCategory}
                 supplierServices={supplierServices}
                 themePrimary={themePrimary}
                 isWashTypeOpen={openWashTypeVin === item.vin}
-                isWashReasonOpen={openWashReasonVin === item.vin}
-                onToggleWashType={() => {
-                  setOpenWashReasonVin(null);
-                  setOpenWashTypeVin(openWashTypeVin === item.vin ? null : item.vin);
-                }}
+                onToggleWashType={() =>
+                  setOpenWashTypeVin(openWashTypeVin === item.vin ? null : item.vin)
+                }
                 onCloseWashType={() => setOpenWashTypeVin(null)}
-                onToggleWashReason={() => {
-                  setOpenWashTypeVin(null);
-                  setOpenWashReasonVin(openWashReasonVin === item.vin ? null : item.vin);
-                }}
-                onCloseWashReason={() => setOpenWashReasonVin(null)}
                 onUpdateField={onUpdateItemField}
                 onRemove={onRemoveItem}
-                onApplyReasonToAll={onApplyReasonToAll}
               />
             ))}
           </div>
