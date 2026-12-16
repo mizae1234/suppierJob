@@ -539,14 +539,23 @@ export default function InvoiceManagementPage() {
         currentSupplierId={currentSupplierId}
         onCreateInvoice={createInvoice}
         onSuccess={(inv, allInvoices, grSummary) => {
+          const count = allInvoices && allInvoices.length > 0 ? allInvoices.length : 1;
           if (grSummary && !grSummary.success) {
             showToast(
-              `ออกใบวางบิล ${inv.invoiceNumber} แล้ว แต่ส่งรับสินค้า (GR) ไม่สำเร็จ: ${grSummary.message} — กดส่ง GR ซ้ำได้ที่รายละเอียดใบงาน`,
+              count > 1
+                ? `ออกใบวางบิลและเปิด PO แล้ว ${count} ใบ แต่บางรายการส่งรับสินค้า (GR) ไม่สำเร็จ: ${grSummary.message} — กดส่ง GR ซ้ำได้ที่รายละเอียดใบงาน`
+                : `ออกใบวางบิล ${inv.invoiceNumber} แล้ว แต่ส่งรับสินค้า (GR) ไม่สำเร็จ: ${grSummary.message} — กดส่ง GR ซ้ำได้ที่รายละเอียดใบงาน`,
               'warning',
               9000
             );
           } else if (grSummary?.success) {
-            showToast(`ออกใบวางบิล ${inv.invoiceNumber} และส่งรับสินค้า (GR) เข้า D365 เรียบร้อยแล้ว`, 'success', 5500);
+            showToast(
+              count > 1
+                ? `เปิด PO, ออกใบวางบิล และส่งรับสินค้า (GR) สำเร็จครบ ${count} ใบเรียบร้อยแล้ว`
+                : `ออกใบวางบิล ${inv.invoiceNumber} และส่งรับสินค้า (GR) เข้า D365 เรียบร้อยแล้ว`,
+              'success',
+              5500
+            );
           }
           setPreviewInvoices(allInvoices && allInvoices.length > 0 ? allInvoices : [inv]);
         }}

@@ -130,6 +130,11 @@ export default function SupplierInvoicesPage() {
   const supplierId = isSupplierUser ? user?.supplierId : (activeSupplier?.id || user?.supplierId);
 
   const [isCreating, setIsCreating] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+    currentJobNumber: string;
+  } | null>(null);
   const [selectedJobIds, setSelectedJobIds] = useState<string[]>([]);
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
   const [previewInvoices, setPreviewInvoices] = useState<Invoice[]>([]);
@@ -336,7 +341,7 @@ export default function SupplierInvoicesPage() {
 
   const { showToast } = useToast();
 
-  // วางบิลได้ทีละ 1 ใบงาน (1 ใบวางบิล = 1 ใบงาน = 1 PO = 1 GR)
+  // ติ๊กเลือกได้หลายใบงาน — ตอนกดออกบิลระบบจะวนเปิด PO + ออกใบวางบิล + ส่ง GR แยกให้ทีละใบงานอัตโนมัติ (1 ใบงาน = 1 PO = 1 INV = 1 GR)
   const toggleJob = (job: Job) => {
     if (!isJobInvoiceUpdated(job)) {
       showToast(
@@ -346,7 +351,20 @@ export default function SupplierInvoicesPage() {
       );
       return;
     }
-    setSelectedJobIds(prev => (prev.includes(job.id) ? [] : [job.id]));
+    setSelectedJobIds(prev =>
+      prev.includes(job.id) ? prev.filter(id => id !== job.id) : [...prev, job.id]
+    );
+  };
+
+  const toggleGroupJobs = (groupJobs: Job[]) => {
+    const billableIds = groupJobs.filter((j) => isJobInvoiceUpdated(j)).map((j) => j.id);
+    if (billableIds.length === 0) return;
+    const allSelected = billableIds.every((id) => selectedJobIds.includes(id));
+    if (allSelected) {
+      setSelectedJobIds((prev) => prev.filter((id) => !billableIds.includes(id)));
+    } else {
+      setSelectedJobIds((prev) => Array.from(new Set([...prev, ...billableIds])));
+    }
   };
 
   const handleSaveVendorInvoice = async (job: Job) => {
@@ -400,45 +418,107 @@ export default function SupplierInvoicesPage() {
   };
 
   const handleCreateInvoice = async () => {
-    const group = selectedBillingGroups[0];
-    const job = group?.jobs[0];
-    if (!group || !job) return;
+    const jobsToInvoice = approvedJobs.filter(
+      (j) => selectedValidJobIds.includes(j.id) && isJobInvoiceUpdated(j)
+    );
+    if (jobsToInvoice.length === 0) return;
+
     setIsCreating(true);
+    const createdInvoices: Invoice[] = [];
+    const grFailedList: Array<{ jobNumber: string; message: string }> = [];
+    const failedJobs: Array<{ id: string; jobNumber: string; error: string }> = [];
+
     try {
       const dueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-      const actualSupplierId = group.supplierId || supplierId || suppliers[0]?.id;
-      const result = await createInvoice({
-        supplierId: actualSupplierId,
-        companyCode: group.companyCode,
-        jobIds: [job.id],
-        dueDate,
-      });
 
-      if (!result.success || !result.invoice) {
-        showToast(result.error || 'เกิดข้อผิดพลาดในการสร้างใบวางบิล', 'error', 8000);
+      for (let idx = 0; idx < jobsToInvoice.length; idx++) {
+        const job = jobsToInvoice[idx];
+        setBatchProgress({
+          current: idx + 1,
+          total: jobsToInvoice.length,
+          currentJobNumber: job.jobNumber,
+        });
+
+        const actualSupplierId = job.supplierId || supplierId || suppliers[0]?.id;
+        const result = await createInvoice({
+          supplierId: actualSupplierId,
+          companyCode: job.companyCode,
+          jobIds: [job.id],
+          dueDate,
+        });
+
+        if (!result.success || !result.invoice) {
+          failedJobs.push({
+            id: job.id,
+            jobNumber: job.jobNumber,
+            error: result.error || 'เกิดข้อผิดพลาดในการสร้างใบวางบิล',
+          });
+          continue;
+        }
+
+        const created = result.invoice as unknown as Invoice;
+        createdInvoices.push(created);
+        if (!result.grSummary?.success) {
+          grFailedList.push({
+            jobNumber: job.jobNumber,
+            message: result.grSummary?.message || 'ไม่ทราบสาเหตุ',
+          });
+        }
+      }
+
+      // คงไว้เฉพาะใบงานที่เปิดไม่สำเร็จ เพื่อให้กดลองใหม่ได้ทันที
+      setSelectedJobIds(failedJobs.map((f) => f.id));
+
+      if (createdInvoices.length === 0) {
+        const firstErr = failedJobs[0];
+        showToast(
+          firstErr
+            ? `${firstErr.jobNumber}: ${firstErr.error}`
+            : 'เกิดข้อผิดพลาดในการสร้างใบวางบิล',
+          'error',
+          8000
+        );
         return;
       }
 
-      setSelectedJobIds([]);
-      const created = result.invoice as unknown as Invoice;
-      if (result.grSummary?.success) {
+      if (jobsToInvoice.length === 1) {
+        const created = createdInvoices[0];
+        if (grFailedList.length === 0) {
+          showToast(
+            `เปิด PO, ออกใบวางบิล ${created.invoiceNumber} และส่งรับสินค้า (GR) เข้า D365 เรียบร้อยแล้ว`,
+            'success',
+            6000
+          );
+        } else {
+          showToast(
+            `ออกใบวางบิล ${created.invoiceNumber} และเปิด PO สำเร็จ แต่ส่งรับสินค้า (GR) ไม่สำเร็จ: ${grFailedList[0].message} — Admin สามารถกดส่ง GR ซ้ำได้`,
+            'warning',
+            9000
+          );
+        }
+      } else if (failedJobs.length === 0 && grFailedList.length === 0) {
         showToast(
-          `เปิด PO, ออกใบวางบิล ${created.invoiceNumber} และส่งรับสินค้า (GR) เข้า D365 เรียบร้อยแล้ว`,
+          `เปิด PO, ออกใบวางบิล และส่งรับสินค้า (GR) สำเร็จครบ ${createdInvoices.length} ใบงานเรียบร้อยแล้ว`,
           'success',
-          6000
+          7000
         );
       } else {
-        showToast(
-          `ออกใบวางบิล ${created.invoiceNumber} และเปิด PO สำเร็จ แต่ส่งรับสินค้า (GR) ไม่สำเร็จ: ${result.grSummary?.message || 'ไม่ทราบสาเหตุ'} — Admin สามารถกดส่ง GR ซ้ำได้`,
-          'warning',
-          9000
-        );
+        const parts = [`ออกใบวางบิลและเปิด PO สำเร็จ ${createdInvoices.length}/${jobsToInvoice.length} ใบงาน`];
+        if (grFailedList.length > 0) {
+          parts.push(`ส่ง GR ไม่สำเร็จ ${grFailedList.length} ใบงาน`);
+        }
+        if (failedJobs.length > 0) {
+          parts.push(`ไม่สำเร็จ ${failedJobs.length} ใบงาน (${failedJobs[0].jobNumber}: ${failedJobs[0].error})`);
+        }
+        showToast(parts.join(' • '), 'warning', 10000);
       }
-      setPreviewInvoices([created]);
+
+      setPreviewInvoices(createdInvoices);
     } catch (err) {
       console.error(err);
       showToast('เกิดข้อผิดพลาดในการสร้างใบวางบิล', 'error');
     } finally {
+      setBatchProgress(null);
       setIsCreating(false);
     }
   };
@@ -636,7 +716,7 @@ export default function SupplierInvoicesPage() {
           </div>
 
           <p className="text-xs text-gray-500 mb-3">
-            กรอกเลข Invoice ของท่านและกด <strong>อัปเดต Invoice</strong> ให้สถานะเป็น <strong>อัปเดต Invoice แล้ว</strong> ก่อน จากนั้น<strong>เลือกทีละ 1 ใบงาน</strong>เพื่อกดออกใบวางบิล (ระบบจะเปิด PO และส่งรับสินค้า GR ไป D365 ให้อัตโนมัติ):
+            กรอกเลข Invoice ของท่านและกด <strong>อัปเดต Invoice</strong> ให้สถานะเป็น <strong>อัปเดต Invoice แล้ว</strong> ก่อน จากนั้นติ๊กเลือกได้ตั้งแต่ 1 หรือหลายใบงานเพื่อกดออกใบวางบิลพร้อมกัน (ระบบจะเปิด PO, ออกใบวางบิล และส่งรับสินค้า GR แยกให้ทีละใบงานอัตโนมัติ):
           </p>
 
           {filteredApprovedJobs.length === 0 ? (
@@ -656,6 +736,10 @@ export default function SupplierInvoicesPage() {
           ) : (
             <div className="flex flex-col gap-3.5 mb-4">
               {billingGroups.map((group) => {
+                const groupBillableJobs = group.jobs.filter((j) => isJobInvoiceUpdated(j));
+                const allGroupSelected =
+                  groupBillableJobs.length > 0 &&
+                  groupBillableJobs.every((j) => selectedJobIds.includes(j.id));
                 return (
                   <div
                     key={group.key}
@@ -681,6 +765,17 @@ export default function SupplierInvoicesPage() {
                       </div>
 
                       <div className="flex items-center gap-3 shrink-0">
+                        {groupBillableJobs.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => toggleGroupJobs(group.jobs)}
+                            className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-[#0f5238] hover:bg-emerald-50 transition-colors cursor-pointer"
+                          >
+                            {allGroupSelected
+                              ? 'ยกเลิกทั้งหมด'
+                              : `เลือกทั้งหมด (${groupBillableJobs.length} งาน)`}
+                          </button>
+                        )}
                         <span className="text-[11px] text-gray-500">
                           {group.jobs.length} งาน •{' '}
                           <span className="font-mono font-bold text-gray-700">
@@ -743,7 +838,7 @@ export default function SupplierInvoicesPage() {
                                     ? 'คลิกเพื่อเลือกออกใบวางบิลและเปิด PO'
                                     : 'กรุณาอัปเดตเลข Invoice ก่อนจึงจะเลือกออกบิลได้'
                                 }
-                                className={`mt-0.5 sm:mt-0 w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
+                                className={`mt-0.5 sm:mt-0 w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
                                   !updated
                                     ? 'border-amber-300 bg-amber-50 text-amber-600 cursor-not-allowed'
                                     : isSelected
@@ -901,25 +996,36 @@ export default function SupplierInvoicesPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-gray-100">
               <div className="space-y-1">
                 <p className="text-xs text-gray-500">
-                  ใบงานที่เลือก (อัปเดต Invoice แล้ว)
-                  {selectedBillingGroups[0] && (
-                    <span className="text-gray-600 font-medium">
-                      {' '}• {selectedBillingGroups[0].jobs[0]?.jobNumber} • สาขาเจ้าของรถ {selectedBillingGroups[0].ownerBranchCode}
-                    </span>
+                  {selectedValidJobIds.length === 1 ? (
+                    <>
+                      ใบงานที่เลือก (อัปเดต Invoice แล้ว)
+                      {selectedBillingGroups[0] && (
+                        <span className="text-gray-600 font-medium">
+                          {' '}• {selectedBillingGroups[0].jobs[0]?.jobNumber} • สาขาเจ้าของรถ {selectedBillingGroups[0].ownerBranchCode}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      เลือกแล้ว <strong className="text-gray-800">{selectedValidJobIds.length} ใบงาน</strong>
+                      <span className="text-gray-600 font-medium">
+                        {' '}• จะแยกออกเป็น {selectedValidJobIds.length} ใบวางบิล / {selectedValidJobIds.length} PO / {selectedValidJobIds.length} GR อัตโนมัติ
+                      </span>
+                    </>
                   )}
                 </p>
                 <p className="text-lg font-bold font-mono" style={{ color: theme.primary }}>
                   {formatCurrency(selectedTotal)}
                 </p>
                 <p className="text-[11px] text-gray-500">
-                  เมื่อกดออกใบวางบิล ระบบจะเปิด PO ออกใบวางบิล และส่งรับสินค้า (GR) ไป D365 โดยใช้เลขใบวางบิลเป็นเลขอ้างอิง
+                  เมื่อกดออกใบวางบิล ระบบจะทยอยเปิด PO ออกใบวางบิล และส่งรับสินค้า (GR) ไป D365 ทีละใบงานโดยใช้เลขใบวางบิลของแต่ละใบเป็นเลขอ้างอิง
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleCreateInvoice}
                 disabled={isCreating}
-                className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-white text-sm font-bold disabled:opacity-50 transition-all cursor-pointer hover:opacity-90 active:scale-[0.99] shadow-sm shrink-0"
+                className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-white text-sm font-bold disabled:opacity-50 transition-all cursor-pointer hover:opacity-90 active:scale-[0.99] shadow-sm shrink-0 whitespace-nowrap"
                 style={{ backgroundColor: theme.primary }}
               >
                 {isCreating ? (
@@ -928,8 +1034,12 @@ export default function SupplierInvoicesPage() {
                   <Receipt className="w-4 h-4" />
                 )}
                 {isCreating
-                  ? 'กำลังเปิด PO, ออกใบวางบิล และส่ง GR ไป D365...'
-                  : 'ออกใบวางบิล'}
+                  ? batchProgress && batchProgress.total > 1
+                    ? `กำลังเปิด PO & ออกบิล (${batchProgress.current}/${batchProgress.total})...`
+                    : 'กำลังเปิด PO, ออกใบวางบิล และส่ง GR ไป D365...'
+                  : selectedValidJobIds.length > 1
+                    ? `ออกใบวางบิล & เปิด PO (${selectedValidJobIds.length} ใบ)`
+                    : 'ออกใบวางบิล'}
               </button>
             </div>
           )}
