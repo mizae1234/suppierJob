@@ -11,17 +11,14 @@ import {
 export const CAR_WASH_REASONS: WashReasonOption[] = [
   { value: 'ก่อนส่งมอบให้ลูกค้า', label: 'ก่อนส่งมอบให้ลูกค้า', icon: '🚗' },
   { value: 'หลังการซ่อมบำรุง', label: 'หลังการซ่อมบำรุง', icon: '🔧' },
-  { value: 'ตามมาตรฐานบริษัท', label: 'ตามมาตรฐานบริษัท', icon: '🏢' },
 ];
 
 export const getWashReasonItem = (val?: string): WashReasonOption => {
-  if (!val) return CAR_WASH_REASONS[0];
-  const direct = CAR_WASH_REASONS.find(r => r.value === val);
+  const trimmed = val?.trim();
+  if (!trimmed) return CAR_WASH_REASONS[0];
+  const direct = CAR_WASH_REASONS.find(r => r.value === trimmed);
   if (direct) return direct;
-  if (val.includes('ส่งมอบ')) return CAR_WASH_REASONS[0];
-  if (val.includes('ซ่อมบำรุง')) return CAR_WASH_REASONS[1];
-  if (val.includes('มาตรฐาน')) return CAR_WASH_REASONS[2];
-  return { value: val, label: val, icon: '🚗' };
+  return { value: trimmed, label: trimmed, icon: '📝' };
 };
 
 export const getBranchShortLabel = (code?: string, name?: string): string => {

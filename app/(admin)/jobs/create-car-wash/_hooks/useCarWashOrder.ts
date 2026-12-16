@@ -28,7 +28,6 @@ import {
   generateCustomServiceVin,
   getBranchShortLabel,
   getDefaultWashService,
-  getWashReasonItem,
   mapSupplierServices,
 } from '../_utils';
 
@@ -305,19 +304,15 @@ export function useCarWashOrder() {
 
   const handleApplyReasonToAll = (customReasonValue?: string) => {
     if (selectedItems.length === 0) return;
-    const valueToUse = customReasonValue !== undefined
-      ? customReasonValue
-      : batchReason;
-
-    const normalized = getWashReasonItem(valueToUse).value;
+    const rawValue = (customReasonValue !== undefined ? customReasonValue : batchReason).trim();
+    if (!rawValue) return;
 
     setSelectedItems(prev => prev.map(item => ({
       ...item,
-      washReason: normalized,
+      washReason: rawValue,
     })));
 
-    const matchedReason = getWashReasonItem(normalized);
-    showToast(`✓ Apply เหตุผล "${matchedReason.icon} ${matchedReason.label}" ให้กับรถทั้ง ${selectedItems.length} คันเรียบร้อยแล้ว`, 'success');
+    showToast(`✓ กำหนดเหตุผล "${rawValue}" ให้รถทั้ง ${selectedItems.length} คันเรียบร้อยแล้ว`, 'success');
   };
 
   // Toggle vehicle selection from list

@@ -51,6 +51,12 @@ export function SelectedWashItemsPanel({
   const [openWashTypeVin, setOpenWashTypeVin] = useState<string | null>(null);
   const [openWashReasonVin, setOpenWashReasonVin] = useState<string | null>(null);
 
+  const sharedReason =
+    selectedItems.length > 0 &&
+    selectedItems.every((it) => it.washReason === selectedItems[0].washReason)
+      ? selectedItems[0].washReason
+      : null;
+
   return (
     <div
       className={`lg:col-span-2 flex flex-col gap-5 transition-opacity ${
@@ -82,11 +88,12 @@ export function SelectedWashItemsPanel({
           </span>
         </div>
 
-        {/* Quick Batch Apply Reason Bar */}
-        {selectedItems.length > 0 && (
+        {/* Quick Batch Apply Reason Bar (แสดงเมื่อเลือกตั้งแต่ 2 คันขึ้นไป) */}
+        {selectedItems.length > 1 && (
           <BatchWashReasonBar
             selectedCount={selectedItems.length}
             batchReason={batchReason}
+            sharedReason={sharedReason}
             onBatchReasonChange={onBatchReasonChange}
             onApplyToAll={onApplyReasonToAll}
           />
