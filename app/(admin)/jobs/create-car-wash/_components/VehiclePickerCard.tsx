@@ -130,31 +130,33 @@ export function VehiclePickerCard({
         </span>
       </div>
 
-      {/* Filter by Branch */}
-      <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] font-semibold text-gray-600 flex items-center justify-between">
-          <span className="flex items-center gap-1.5">
-            <Building2 className="w-3.5 h-3.5 text-emerald-700" />
-            <span>สาขาที่รถจอดอยู่:</span>
-          </span>
-          {selectedBranchFilter !== 'ALL' && (
-            <button
-              type="button"
-              onClick={() => onBranchFilterChange('ALL')}
-              className="text-[10px] text-emerald-700 hover:underline font-semibold cursor-pointer"
-            >
-              ดูรถทุกสาขา ({availableStockCount} คัน)
-            </button>
-          )}
-        </label>
-        <CustomDropdown
-          options={branchFilterOptions}
-          value={selectedBranchFilter}
-          onChange={onBranchFilterChange}
-          placeholder="เลือกสาขาที่รถจอดอยู่"
-          className="w-full text-xs"
-        />
-      </div>
+      {/* Filter by Branch (แสดงเฉพาะโหมดรถ Service) */}
+      {carCategory === 'SERVICE' && (
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[11px] font-semibold text-gray-600 flex items-center justify-between">
+            <span className="flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-emerald-700" />
+              <span>สาขาที่รถจอดอยู่:</span>
+            </span>
+            {selectedBranchFilter !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => onBranchFilterChange('ALL')}
+                className="text-[10px] text-emerald-700 hover:underline font-semibold cursor-pointer"
+              >
+                ดูรถทุกสาขา ({availableStockCount} คัน)
+              </button>
+            )}
+          </label>
+          <CustomDropdown
+            options={branchFilterOptions}
+            value={selectedBranchFilter}
+            onChange={onBranchFilterChange}
+            placeholder="เลือกสาขาที่รถจอดอยู่"
+            className="w-full text-xs"
+          />
+        </div>
+      )}
 
       {/* Scope info & Quick Add Bar when SERVICE */}
       {carCategory === 'SERVICE' ? (

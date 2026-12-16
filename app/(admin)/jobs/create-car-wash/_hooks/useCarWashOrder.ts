@@ -140,14 +140,12 @@ export function useCarWashOrder() {
     return filtered.length > 0 ? filtered : branches;
   }, [branches, companies, currentCompany, currentRole, authUserBranchId, authUserManagedBranchIds]);
 
-  // Branch selection — ADMIN uses their own branch; GM/Master follow dropdown filter or selected vehicle's branch
+  // Branch selection — โหมดรถใหม่ไม่ใช้ dropdown กรองสาขา (แสดงตามสิทธิ์สาขาอัตโนมัติ) ส่วนโหมด Service ใช้ dropdown filter ได้
   const effectiveBranchFilter = useMemo(() => {
+    if (carCategory === 'NEW_CAR') return 'ALL';
     if (selectedBranchFilter === 'ALL') return 'ALL';
-    if (carCategory === 'SERVICE') {
-      return branches.some(b => b.id === selectedBranchFilter) ? selectedBranchFilter : 'ALL';
-    }
-    return availableBranches.some(b => b.id === selectedBranchFilter) ? selectedBranchFilter : 'ALL';
-  }, [selectedBranchFilter, carCategory, branches, availableBranches]);
+    return branches.some(b => b.id === selectedBranchFilter) ? selectedBranchFilter : 'ALL';
+  }, [selectedBranchFilter, carCategory, branches]);
 
   const selectedBranchId = useMemo(() => {
     if (branches.length === 0) return currentBranchId || '';
