@@ -26,6 +26,7 @@ import {
   Info,
   Lock,
   Clock,
+  ChevronDown,
 } from 'lucide-react';
 
 /**
@@ -36,6 +37,14 @@ const BILLING_CYCLE_NOTICE = {
   cycleText:
     'รอบการวางบิลและวันตัดรอบเป็นไปตามกำหนดการของฝ่ายบัญชี (หากต้องการสอบถามวันตัดรอบหรือกำหนดชำระเงิน กรุณาติดต่อผู้ประสานงานสาขาหรือฝ่ายบัญชี)',
 };
+
+function formatShortBranchName(branchName?: string | null, branchCode?: string | null): string {
+  const raw = (branchName || '').trim();
+  if (!raw) return branchCode || '';
+  const withoutSuffix = raw.replace(/\s*,?\s*CO\.?,?\s*LTD\.?$/i, '').trim();
+  const short = withoutSuffix.replace(/^GOLD\s+INTEGRATE\s+(?=\S)/i, '').trim() || withoutSuffix || raw;
+  return branchCode ? `${branchCode} · ${short}` : short;
+}
 
 interface BillingGroup {
   key: string;
@@ -145,6 +154,8 @@ export default function SupplierInvoicesPage() {
   const [invoiceStatusFilter, setInvoiceStatusFilter] = useState<'ALL' | 'PENDING_UPDATE' | 'UPDATED'>('ALL');
   const [vendorInvoiceDrafts, setVendorInvoiceDrafts] = useState<Record<string, string>>({});
   const [savingInvoiceJobId, setSavingInvoiceJobId] = useState<string | null>(null);
+  const [showMobileNotice, setShowMobileNotice] = useState(false);
+  const [showMobileDateFilter, setShowMobileDateFilter] = useState(false);
 
   const handleSelectDatePreset = (preset: 'ALL' | 'TODAY' | 'PAST_7' | 'THIS_MONTH') => {
     setDatePreset(preset);
@@ -523,72 +534,124 @@ export default function SupplierInvoicesPage() {
     }
   };
 
+  const currentSupplierObj = !isAll
+    ? activeSupplier || suppliers.find((s) => s.id === supplierId)
+    : undefined;
+  const paymentTermsLabel = currentSupplierObj?.paymentTerms?.trim();
+
   return (
-    <div className="flex flex-col gap-5 sm:gap-6 pb-20 sm:pb-12">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">ใบวางบิล</h1>
-          <p className="text-sm text-gray-500">จัดการใบวางบิลและออกบิลจากงานที่ผ่านการตรวจรับ</p>
+    <div className="flex flex-col gap-3 sm:gap-6 pb-20 sm:pb-12">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-3">
+        <div className="flex items-center justify-between gap-2 sm:block">
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold text-gray-900">ใบวางบิล</h1>
+            <p className="hidden sm:block text-sm text-gray-500">
+              จัดการใบวางบิลและออกบิลจากงานที่ผ่านการตรวจรับ
+            </p>
+          </div>
+
+          {/* Mobile-only compact billing cycle / payment term pill */}
+          <button
+            type="button"
+            onClick={() => setShowMobileNotice((prev) => !prev)}
+            className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f4f9f5] border border-emerald-200/80 text-[11px] font-semibold text-[#0f5238] shrink-0 cursor-pointer"
+          >
+            <Info className="w-3.5 h-3.5 shrink-0" />
+            <span>{paymentTermsLabel ? `เครดิต ${paymentTermsLabel}` : 'รอบวางบิล'}</span>
+            <ChevronDown
+              className={`w-3 h-3 transition-transform ${showMobileNotice ? 'rotate-180' : ''}`}
+            />
+          </button>
         </div>
 
-        {/* Search Filter Bar (Filters both ready-to-bill jobs and issued invoices) */}
+        {/* Search Filter Bar (+ mobile Date Filter toggle button) */}
         {(approvedJobs.length > 0 || myInvoices.length > 0) && (
-          <div className="relative w-full sm:w-96">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ค้นหาเลขใบงาน, เลข PO, VIN, เลขที่ใบวางบิล..."
-              aria-label="ค้นหาเลขใบงาน เลข PO VIN หรือเลขที่ใบวางบิล"
-              className="w-full h-10 pl-10 pr-9 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm text-gray-900 placeholder:text-gray-400 shadow-2xs focus:outline-none focus:border-[#0f5238] focus:ring-2 focus:ring-[#0f5238]/15 transition-all"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
-                title="ล้างคำค้นหา"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+          <div className="flex items-center gap-2 w-full sm:w-96">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="ค้นหาเลขใบงาน, PO, VIN, ใบวางบิล..."
+                aria-label="ค้นหาเลขใบงาน เลข PO VIN หรือเลขที่ใบวางบิล"
+                className="w-full h-9 sm:h-10 pl-9 sm:pl-10 pr-8 sm:pr-9 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm text-gray-900 placeholder:text-gray-400 shadow-2xs focus:outline-none focus:border-[#0f5238] focus:ring-2 focus:ring-[#0f5238]/15 transition-all"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+                  title="ล้างคำค้นหา"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Mobile-only Date Filter Toggle */}
+            <button
+              type="button"
+              onClick={() => setShowMobileDateFilter((prev) => !prev)}
+              aria-label="กรองตามช่วงวันที่"
+              className={`sm:hidden relative h-9 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
+                hasDateFilter || showMobileDateFilter
+                  ? 'bg-[#0f5238] border-[#0f5238] text-white'
+                  : 'bg-white border-gray-200 text-gray-700'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>วันที่</span>
+              {hasDateFilter && !showMobileDateFilter && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-300" />
+              )}
+            </button>
           </div>
         )}
       </div>
 
-      {/* Billing Cycle & Guidelines Notice */}
-      {(() => {
-        const currentSupplierObj = !isAll
-          ? activeSupplier || suppliers.find((s) => s.id === supplierId)
-          : undefined;
-        const paymentTermsLabel = currentSupplierObj?.paymentTerms?.trim();
-        return (
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-[#f4f9f5] border border-emerald-950/10 flex items-start gap-3">
-            <div className="w-8 h-8 rounded-xl bg-emerald-100/80 text-[#0f5238] flex items-center justify-center shrink-0 mt-0.5">
-              <Info className="w-4 h-4" />
-            </div>
-            <div className="flex-1 min-w-0 space-y-1 text-xs">
-              <div className="flex items-center gap-2 flex-wrap">
-                <p className="font-bold text-[#0f5238]">{BILLING_CYCLE_NOTICE.title}</p>
-                {paymentTermsLabel && (
-                  <span className="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-[10px] font-mono font-bold text-[#0f5238]">
-                    เงื่อนไขชำระเงิน: {paymentTermsLabel}
-                  </span>
-                )}
-              </div>
-              <p className="text-gray-700 leading-relaxed">{BILLING_CYCLE_NOTICE.cycleText}</p>
-            </div>
+      {/* Mobile-only expandable Billing Cycle Notice */}
+      {showMobileNotice && (
+        <div className="sm:hidden px-3 py-2.5 rounded-xl bg-[#f4f9f5] border border-emerald-950/10 text-[11px] text-gray-700 leading-relaxed flex items-start gap-2">
+          <Info className="w-3.5 h-3.5 text-[#0f5238] shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <p className="font-bold text-[#0f5238]">
+              {BILLING_CYCLE_NOTICE.title}
+              {paymentTermsLabel ? ` • เงื่อนไขชำระเงิน: ${paymentTermsLabel}` : ''}
+            </p>
+            <p>{BILLING_CYCLE_NOTICE.cycleText}</p>
           </div>
-        );
-      })()}
+        </div>
+      )}
 
-      {/* Date Range Filter Bar */}
+      {/* Desktop Billing Cycle & Guidelines Notice (unchanged on sm+) */}
+      <div className="hidden sm:flex p-3.5 sm:p-4 rounded-2xl bg-[#f4f9f5] border border-emerald-950/10 items-start gap-3">
+        <div className="w-8 h-8 rounded-xl bg-emerald-100/80 text-[#0f5238] flex items-center justify-center shrink-0 mt-0.5">
+          <Info className="w-4 h-4" />
+        </div>
+        <div className="flex-1 min-w-0 space-y-1 text-xs">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="font-bold text-[#0f5238]">{BILLING_CYCLE_NOTICE.title}</p>
+            {paymentTermsLabel && (
+              <span className="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-[10px] font-mono font-bold text-[#0f5238]">
+                เงื่อนไขชำระเงิน: {paymentTermsLabel}
+              </span>
+            )}
+          </div>
+          <p className="text-gray-700 leading-relaxed">{BILLING_CYCLE_NOTICE.cycleText}</p>
+        </div>
+      </div>
+
+      {/* Date Range Filter Bar (collapsible on mobile, always visible on sm+) */}
       {(approvedJobs.length > 0 || myInvoices.length > 0) && (
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl bg-white border border-gray-100 shadow-xs">
+        <div
+          className={`${
+            showMobileDateFilter ? 'flex' : 'hidden sm:flex'
+          } flex-col lg:flex-row lg:items-center justify-between gap-2.5 px-3 sm:px-3.5 py-2.5 rounded-2xl bg-white border border-gray-100 shadow-xs`}
+        >
           {/* Quick Date Presets */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 mr-1">
+            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 mr-1">
               <Calendar className="w-3.5 h-3.5 text-[#0f5238]" />
               <span>ช่วงวันที่:</span>
             </span>
@@ -613,10 +676,12 @@ export default function SupplierInvoicesPage() {
             ))}
           </div>
 
-          {/* Custom Date Inputs (From - To) */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5">
-              <label className="text-[11px] font-medium text-gray-500 whitespace-nowrap">ตั้งแต่วันที่</label>
+          {/* Custom Date Inputs (From - To) — clean 2-col grid on mobile, inline on sm+ */}
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-1.5">
+              <label className="text-[10px] sm:text-[11px] font-medium text-gray-500 whitespace-nowrap">
+                ตั้งแต่วันที่
+              </label>
               <input
                 type="date"
                 value={dateFrom}
@@ -626,14 +691,16 @@ export default function SupplierInvoicesPage() {
                   setDateFrom(val);
                   setDatePreset(!val && !dateTo ? 'ALL' : 'CUSTOM');
                 }}
-                className="h-8 px-2.5 rounded-lg border border-gray-200 text-xs text-gray-800 focus:ring-2 focus:ring-[#0f5238]/20 focus:border-[#0f5238] outline-none bg-gray-50/50"
+                className="w-full sm:w-auto h-8 px-2 sm:px-2.5 rounded-lg border border-gray-200 text-xs text-gray-800 focus:ring-2 focus:ring-[#0f5238]/20 focus:border-[#0f5238] outline-none bg-gray-50/50"
               />
             </div>
 
-            <span className="text-xs text-gray-400">ถึง</span>
+            <span className="hidden sm:inline text-xs text-gray-400">ถึง</span>
 
-            <div className="flex items-center gap-1.5">
-              <label className="text-[11px] font-medium text-gray-500 whitespace-nowrap">วันที่</label>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-1.5">
+              <label className="text-[10px] sm:text-[11px] font-medium text-gray-500 whitespace-nowrap">
+                ถึงวันที่
+              </label>
               <input
                 type="date"
                 value={dateTo}
@@ -643,7 +710,7 @@ export default function SupplierInvoicesPage() {
                   setDateTo(val);
                   setDatePreset(!dateFrom && !val ? 'ALL' : 'CUSTOM');
                 }}
-                className="h-8 px-2.5 rounded-lg border border-gray-200 text-xs text-gray-800 focus:ring-2 focus:ring-[#0f5238]/20 focus:border-[#0f5238] outline-none bg-gray-50/50"
+                className="w-full sm:w-auto h-8 px-2 sm:px-2.5 rounded-lg border border-gray-200 text-xs text-gray-800 focus:ring-2 focus:ring-[#0f5238]/20 focus:border-[#0f5238] outline-none bg-gray-50/50"
               />
             </div>
 
@@ -651,7 +718,7 @@ export default function SupplierInvoicesPage() {
               <button
                 type="button"
                 onClick={() => handleSelectDatePreset('ALL')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-semibold transition-colors cursor-pointer"
+                className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-semibold transition-colors cursor-pointer"
                 title="ล้างตัวกรองวันที่"
               >
                 <X className="w-3 h-3" />
@@ -664,29 +731,29 @@ export default function SupplierInvoicesPage() {
 
       {/* Create Invoice Section */}
       {approvedJobs.length > 0 && (
-        <div className="p-5 rounded-2xl bg-white border border-gray-100 shadow-xs">
-          <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
-            <div className="flex items-center gap-2">
-              <Plus className="w-5 h-5" style={{ color: theme.primary }} />
+        <div className="p-3.5 sm:p-5 rounded-2xl bg-white border border-gray-100 shadow-xs">
+          <div className="flex items-center justify-between gap-2 flex-wrap mb-2.5 sm:mb-3">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Plus className="w-4 h-4 sm:w-5 sm:h-5" style={{ color: theme.primary }} />
               <h3 className="text-sm font-bold text-gray-900">
                 ออกใบวางบิลใหม่
               </h3>
             </div>
             <div className="flex items-center gap-3 flex-wrap">
-              <span className="text-xs text-gray-500">
+              <span className="text-[11px] sm:text-xs text-gray-500">
                 {hasActiveFilter
-                  ? `แสดง ${filteredApprovedJobs.length} / ${approvedJobs.length} งาน`
+                  ? `${filteredApprovedJobs.length} / ${approvedJobs.length} งาน`
                   : `${approvedJobs.length} งานที่อนุมัติแล้ว`}
               </span>
             </div>
           </div>
 
-          {/* 2-Status Filter Bar: รออัปเดต Invoice / อัปเดต Invoice แล้ว */}
-          <div className="flex items-center gap-2 flex-wrap mb-3">
+          {/* 2-Status Filter Bar: 1 compact row on mobile, flex-wrap pills on desktop */}
+          <div className="grid grid-cols-3 gap-1.5 sm:flex sm:items-center sm:gap-2 sm:flex-wrap mb-3">
             {([
-              { key: 'ALL', label: 'ทั้งหมด', count: approvedJobs.length, active: 'bg-[#0f5238] text-white border-[#0f5238]' },
-              { key: 'PENDING_UPDATE', label: 'รออัปเดต Invoice', count: pendingUpdateCount, active: 'bg-amber-600 text-white border-amber-600' },
-              { key: 'UPDATED', label: 'อัปเดต Invoice แล้ว', count: updatedInvoiceCount, active: 'bg-emerald-600 text-white border-emerald-600' },
+              { key: 'ALL', label: 'ทั้งหมด', mobileLabel: 'ทั้งหมด', count: approvedJobs.length, active: 'bg-[#0f5238] text-white border-[#0f5238]' },
+              { key: 'PENDING_UPDATE', label: 'รออัปเดต Invoice', mobileLabel: 'รออัปเดต', count: pendingUpdateCount, active: 'bg-amber-600 text-white border-amber-600' },
+              { key: 'UPDATED', label: 'อัปเดต Invoice แล้ว', mobileLabel: 'พร้อมออกบิล', count: updatedInvoiceCount, active: 'bg-emerald-600 text-white border-emerald-600' },
             ] as const).map((pill) => {
               const isActive = invoiceStatusFilter === pill.key;
               return (
@@ -694,15 +761,16 @@ export default function SupplierInvoicesPage() {
                   key={pill.key}
                   type="button"
                   onClick={() => setInvoiceStatusFilter(pill.key)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
                     isActive
                       ? `${pill.active} shadow-2xs`
                       : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
                   }`}
                 >
-                  {pill.key === 'PENDING_UPDATE' && <Clock className="w-3 h-3" />}
-                  {pill.key === 'UPDATED' && <CheckCircle2 className="w-3 h-3" />}
-                  <span>{pill.label}</span>
+                  {pill.key === 'PENDING_UPDATE' && <Clock className="hidden sm:inline w-3 h-3" />}
+                  {pill.key === 'UPDATED' && <CheckCircle2 className="hidden sm:inline w-3 h-3" />}
+                  <span className="sm:hidden truncate">{pill.mobileLabel}</span>
+                  <span className="hidden sm:inline">{pill.label}</span>
                   <span
                     className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
                       isActive ? 'bg-white/20 text-white' : 'bg-white text-gray-600'
@@ -715,7 +783,7 @@ export default function SupplierInvoicesPage() {
             })}
           </div>
 
-          <p className="text-xs text-gray-500 mb-3">
+          <p className="hidden sm:block text-xs text-gray-500 mb-3">
             กรอกเลข Invoice ของท่านและกด <strong>อัปเดต Invoice</strong> ให้สถานะเป็น <strong>อัปเดต Invoice แล้ว</strong> ก่อน จากนั้นติ๊กเลือกได้ตั้งแต่ 1 หรือหลายใบงานเพื่อกดออกใบวางบิลพร้อมกัน (ระบบจะเปิด PO, ออกใบวางบิล และส่งรับสินค้า GR แยกให้ทีละใบงานอัตโนมัติ):
           </p>
 
@@ -906,7 +974,31 @@ export default function SupplierInvoicesPage() {
                                     </span>
                                   ) : null}
                                 </div>
-                                <p className="text-[11px] text-gray-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                {/* Mobile: 2 clean non-wrapping lines (short branch + date/VIN) */}
+                                <div className="sm:hidden text-[11px] text-gray-500 mt-1 space-y-0.5 min-w-0">
+                                  <p className="truncate font-medium text-gray-600">
+                                    {formatShortBranchName(job.branchName, job.branchCode || job.companyCode)}
+                                  </p>
+                                  {(displayDate || firstVin) && (
+                                    <p className="flex items-center gap-1.5 min-w-0">
+                                      {displayDate && (
+                                        <span className="shrink-0">{formatThaiDate(displayDate)}</span>
+                                      )}
+                                      {displayDate && firstVin && (
+                                        <span className="text-gray-300 shrink-0">·</span>
+                                      )}
+                                      {firstVin && (
+                                        <span className="font-mono text-gray-600 truncate">
+                                          {firstVin}
+                                          {extraCarCount > 0 ? ` (+${extraCarCount} คัน)` : ''}
+                                        </span>
+                                      )}
+                                    </p>
+                                  )}
+                                </div>
+
+                                {/* Desktop: full branch + date + VIN */}
+                                <p className="hidden sm:flex text-[11px] text-gray-500 mt-0.5 items-center gap-1.5 flex-wrap">
                                   <span>
                                     {job.companyCode} • {job.branchName}
                                   </span>
@@ -937,11 +1029,11 @@ export default function SupplierInvoicesPage() {
                             </div>
 
                             {/* Row Bottom: Inline Vendor Invoice Update Input */}
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 pl-0 sm:pl-8 pt-2 border-t border-gray-100">
-                              <label className="text-[11px] font-semibold text-gray-600 whitespace-nowrap shrink-0">
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 pl-0 sm:pl-8 pt-2 border-t border-gray-100">
+                              <label className="hidden sm:inline text-[11px] font-semibold text-gray-600 whitespace-nowrap shrink-0">
                                 อัปเดตเลข Invoice:
                               </label>
-                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                              <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0">
                                 <input
                                   type="text"
                                   value={draftInvoice}
@@ -957,7 +1049,7 @@ export default function SupplierInvoicesPage() {
                                       void handleSaveVendorInvoice(job);
                                     }
                                   }}
-                                  placeholder="กรอกเลข Invoice เพื่ออัปเดต..."
+                                  placeholder="กรอกเลข Invoice..."
                                   aria-label={`กรอกเลข Invoice สำหรับใบงาน ${job.jobNumber}`}
                                   className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-gray-200 bg-white text-xs font-mono text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-[#0f5238] focus:ring-2 focus:ring-[#0f5238]/15"
                                 />
@@ -965,18 +1057,26 @@ export default function SupplierInvoicesPage() {
                                   type="button"
                                   disabled={isSavingThis || !draftInvoice.trim() || isUnchanged}
                                   onClick={() => void handleSaveVendorInvoice(job)}
-                                  className="h-8 px-3 rounded-lg text-white text-[11px] font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
+                                  className="h-8 px-2.5 sm:px-3 rounded-lg text-white text-[11px] font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
                                   style={{ backgroundColor: theme.primary }}
                                 >
-                                  {isSavingThis
-                                    ? 'กำลังบันทึก...'
-                                    : updated
-                                      ? 'บันทึกแก้ไข'
-                                      : 'อัปเดต Invoice'}
+                                  {isSavingThis ? (
+                                    'บันทึก...'
+                                  ) : updated ? (
+                                    <>
+                                      <span className="sm:hidden">บันทึก</span>
+                                      <span className="hidden sm:inline">บันทึกแก้ไข</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="sm:hidden">อัปเดต</span>
+                                      <span className="hidden sm:inline">อัปเดต Invoice</span>
+                                    </>
+                                  )}
                                 </button>
                               </div>
                               {!updated && (
-                                <span className="text-[10px] font-medium text-amber-700 whitespace-nowrap">
+                                <span className="hidden sm:inline text-[10px] font-medium text-amber-700 whitespace-nowrap">
                                   อัปเดตก่อนจึงจะกดออกบิลเปิด PO ได้
                                 </span>
                               )}
@@ -1017,7 +1117,7 @@ export default function SupplierInvoicesPage() {
                 <p className="text-lg font-bold font-mono" style={{ color: theme.primary }}>
                   {formatCurrency(selectedTotal)}
                 </p>
-                <p className="text-[11px] text-gray-500">
+                <p className="hidden sm:block text-[11px] text-gray-500">
                   เมื่อกดออกใบวางบิล ระบบจะทยอยเปิด PO ออกใบวางบิล และส่งรับสินค้า (GR) ไป D365 ทีละใบงานโดยใช้เลขใบวางบิลของแต่ละใบเป็นเลขอ้างอิง
                 </p>
               </div>
