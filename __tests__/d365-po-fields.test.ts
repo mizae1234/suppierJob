@@ -16,6 +16,7 @@ vi.mock('@/lib/prisma', () => ({
 
 import {
   D365_PO_FIXED_APPROVAL,
+  formatApprovedByBuyerName,
   formatGmInspectorName,
   resolveBranchGmInspector,
   resolvePoAdminName,
@@ -107,5 +108,22 @@ describe('D365 PO Admin, Approval & GM Inspector fields', () => {
     ).toBe('เจ้าหน้าที่สาขากาญจนาภิเษก');
 
     expect(await resolvePoAdminName({ requestedById: null, requestedBy: null })).toBe('');
+  });
+
+  it('extracts clean approver name for Buyer from job.approvedBy', () => {
+    expect(
+      formatApprovedByBuyerName(
+        'GOLD INTEGRATE KANJANAPISEK - BANGKAE CO., LTD. (เจ้าหน้าที่สาขากาญจนาภิเษก)',
+        ['GOLD INTEGRATE KANJANAPISEK - BANGKAE CO., LTD.', 'GI01']
+      )
+    ).toBe('เจ้าหน้าที่สาขากาญจนาภิเษก');
+
+    expect(formatApprovedByBuyerName('ส่วนกลาง (กันยา เขียวคำปัน)')).toBe('กันยา เขียวคำปัน');
+    expect(formatApprovedByBuyerName('ส่วนกลาง (ผู้ดูแล GI (Admin GI))')).toBe('ผู้ดูแล GI (Admin GI)');
+    expect(formatApprovedByBuyerName('ผู้ดูแลระบบสูงสุด (Master)')).toBe('ผู้ดูแลระบบสูงสุด (Master)');
+    expect(
+      formatApprovedByBuyerName('GOLD INTEGRATE MINBURI CO., LTD. (เจ้าหน้าที่สาขามีนบุรี)')
+    ).toBe('เจ้าหน้าที่สาขามีนบุรี');
+    expect(formatApprovedByBuyerName(null)).toBe('');
   });
 });

@@ -1,6 +1,10 @@
 import { prisma } from '@/lib/prisma';
 import { D365Error, fetchWithTimeout, getD365Config, getD365Token } from './client';
-import { resolveBranchGmInspector, resolvePoAdminName } from './po';
+import {
+  formatApprovedByBuyerName,
+  resolveBranchGmInspector,
+  resolvePoAdminName,
+} from './po';
 
 /**
  * D365 Receive GR (Goods Receipt) — Custom Service `RecieveConfirmation`
@@ -100,6 +104,7 @@ export function buildGrPayload(input: {
   vendorCode: string;
   jobType: string;
   admin?: string | null;
+  buyer?: string | null;
   inspector?: string | null;
   approval?: string | null;
   lines: GrLineSource[];
@@ -115,7 +120,7 @@ export function buildGrPayload(input: {
         VendorCode: input.vendorCode.trim(),
         Type: 'Purchase',
         Admin: (input.admin || '').trim().slice(0, 100),
-        Buyer: '',
+        Buyer: (input.buyer || '').trim().slice(0, 100),
         Inspector: (input.inspector || '').trim().slice(0, 100),
         Approval: (input.approval || '').trim().slice(0, 100),
         Line: input.lines.map((l, idx) => ({
@@ -236,7 +241,10 @@ export async function sendJobToD365GoodsReceipt(
 
   const job = await prisma.job.findUnique({
     where: { id: jobId },
-    include: { invoice: { select: { id: true, invoiceNumber: true, invoiceDate: true } } },
+    include: {
+      invoice: { select: { id: true, invoiceNumber: true, invoiceDate: true } },
+      branch: { select: { code: true, name: true } },
+    },
   });
   if (!job) return { success: false, status: 'FAILED', message: 'ไม่พบใบงาน' };
   if (!job.d365PoNumber) {
@@ -354,6 +362,11 @@ export async function sendJobToD365GoodsReceipt(
     resolvePoAdminName({ requestedById: job.requestedById, requestedBy: job.requestedBy }),
     resolveBranchGmInspector(poBranch?.id || job.branchId),
   ]);
+  const buyerName = formatApprovedByBuyerName(job.approvedBy, [
+    job.branch?.name,
+    job.branch?.code,
+    company,
+  ]);
 
   const payload = buildGrPayload({
     company,
@@ -363,6 +376,7 @@ export async function sendJobToD365GoodsReceipt(
     vendorCode,
     jobType: job.jobType,
     admin: adminName,
+    buyer: buyerName,
     inspector: gmName,
     approval: gmName,
     lines,

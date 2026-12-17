@@ -154,6 +154,40 @@ export async function resolvePoAdminName(params: {
 }
 
 /**
+ * แปลงค่า job.approvedBy (ซึ่งอาจมีรูปแบบ "<ชื่อสาขา/ส่วนกลาง> (<ชื่อผู้อนุมัติ>)")
+ * ให้เหลือเฉพาะชื่อผู้กดอนุมัติที่สะอาดสำหรับส่งในฟิลด์ Buyer ของ D365 PO และ GR
+ */
+export function formatApprovedByBuyerName(
+  approvedBy?: string | null,
+  branchLabels?: Array<string | null | undefined>
+): string {
+  const raw = (approvedBy || '').trim();
+  if (!raw) return '';
+
+  const knownPrefixes = [
+    'ส่วนกลาง',
+    ...(branchLabels || []).map((b) => (b || '').trim()).filter(Boolean),
+  ];
+
+  if (raw.endsWith(')')) {
+    for (const prefix of knownPrefixes) {
+      const marker = `${prefix} (`;
+      if (raw.startsWith(marker)) {
+        const inner = raw.slice(marker.length, -1).trim();
+        if (inner) return inner.slice(0, 100);
+      }
+    }
+    // รองรับกรณีชื่อสาขาอื่นในเครือ (เช่น งานข้ามสาขาที่สาขาปลายทางเป็นคนกดอนุมัติ)
+    const corpMatch = raw.match(/^(?:GOLD INTEGRATE|EV7|GI\d*)\b[^(]*\((.+)\)$/i);
+    if (corpMatch?.[1]?.trim()) {
+      return corpMatch[1].trim().slice(0, 100);
+    }
+  }
+
+  return raw.slice(0, 100);
+}
+
+/**
  * ค้นหาชื่อผู้จัดการทั่วไป (GM) ที่ดูแลสาขาที่เปิด PO เพื่อส่งในฟิลด์ Inspector
  * หาเฉพาะผู้ใช้ role = 'GM' ที่ active และถูกผูกกับสาขานั้น (ผ่าน UserBranch หรือ User.branchId)
  * ไม่ดึงบัญชี GM ระดับบริษัทที่ไม่ได้ผูกสาขา — หากสาขายังไม่มี GM คืนค่าว่าง ""
@@ -658,10 +692,19 @@ export async function sendJobToD365PurchaseOrder(
     job.jobType === 'VEHICLE_SLIDE' ? (job.contactPerson || '').trim().slice(0, 250) : '';
 
   // ชื่อผู้สั่งงาน (Admin): ใช้ชื่อที่แสดง (displayName) ของผู้สั่งงาน (fallback เป็น job.requestedBy)
+  // ชื่อผู้จัดซื้อ (Buyer): ใช้ชื่อผู้กดอนุมัติงาน (job.approvedBy)
   // ชื่อผู้ตรวจสอบ (Inspector): ดึงชื่อ GM ที่ดูแลสาขาที่เปิด PO (ถ้าสาขายังไม่ได้ผูก GM จะส่ง "")
   const [adminName, inspectorName] = await Promise.all([
     resolvePoAdminName({ requestedById: job.requestedById, requestedBy: job.requestedBy }),
     resolveBranchGmInspector(poBranchId),
+  ]);
+  const buyerName = formatApprovedByBuyerName(job.approvedBy, [
+    job.branch?.name,
+    job.branch?.code,
+    job.pickupBranch?.name,
+    job.pickupBranch?.code,
+    poBranchName,
+    d365Company,
   ]);
 
   const payload: D365PurchaseOrderPayload = {
@@ -681,7 +724,7 @@ export async function sendJobToD365PurchaseOrder(
     VendorAccount: vendorAccount,
     WarehouseId: '',
     Admin: adminName,
-    Buyer: '',
+    Buyer: buyerName,
     Inspector: inspectorName,
     Approval: D365_PO_FIXED_APPROVAL,
     InclTax: inclTax,

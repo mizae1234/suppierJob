@@ -45,6 +45,7 @@ describe('d365/goods-receipt (RecieveConfirmation)', () => {
         vendorCode: 'V000372',
         jobType: 'CAR_WASH',
         admin: 'เจ้าหน้าที่สาขากาญจนาภิเษก',
+        buyer: 'เจ้าหน้าที่สาขากาญจนาภิเษก',
         inspector: 'กันยา เขียวคำปัน',
         approval: 'กันยา เขียวคำปัน',
         lines: extractGrLinesFromPoPayload(samplePoPayload).slice(0, 1),
@@ -60,7 +61,7 @@ describe('d365/goods-receipt (RecieveConfirmation)', () => {
             VendorCode: 'V000372',
             Type: 'Purchase',
             Admin: 'เจ้าหน้าที่สาขากาญจนาภิเษก',
-            Buyer: '',
+            Buyer: 'เจ้าหน้าที่สาขากาญจนาภิเษก',
             Inspector: 'กันยา เขียวคำปัน',
             Approval: 'กันยา เขียวคำปัน',
             Line: [
